@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Handebol Trainee - Treino de Goleiro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="ranking_system.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background: radial-gradient(circle at top center, #1e3a8a 0%, #0f172a 48%, #020617 100%);
+            color: white;
+            min-height: 100vh;
+        }
+    </style>
+</head>
+<body class="px-4 py-4 sm:px-8 sm:py-5 min-h-screen flex flex-col justify-center">
+    <div class="max-w-6xl w-full mx-auto">
+        <!-- Cabeçalho Principal Compacto -->
+        <header class="text-center mb-4">
+            <div class="inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/30 text-sky-300 text-[11px] font-bold uppercase tracking-wider mb-1.5">
+                🤾 Simulador Interativo de Handebol
+            </div>
+            <h1 class="text-2xl sm:text-4xl font-black tracking-tight text-white">
+                Handebol Trainee
+            </h1>
+            <p class="text-xs sm:text-sm text-slate-300 mt-1 max-w-2xl mx-auto">
+                Escolha um dos 4 jogos de goleiro para treinar reflexo, movimentação, fechamento de ângulo e 7 metros.
+            </p>
+        </header>
+
+        <section aria-label="Tema visual" class="mb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-2xl border border-slate-800 bg-slate-900/70 px-4 py-3">
+            <div>
+                <h2 class="text-sm font-black text-white">Tema visual</h2>
+                <p class="text-[11px] text-slate-400">Escolha o tema para esta página e para os jogos.</p>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5 sm:w-auto">
+                <button data-theme="dark" aria-pressed="false" class="theme-btn rounded-xl border px-3 py-2 text-[11px] font-bold transition cursor-pointer">🌙 Escuro</button>
+                <button data-theme="olympic" aria-pressed="false" class="theme-btn rounded-xl border px-3 py-2 text-[11px] font-bold transition cursor-pointer">☀️ Clara</button>
+                <button data-theme="sport_blue" aria-pressed="false" class="theme-btn rounded-xl border px-3 py-2 text-[11px] font-bold transition cursor-pointer">🏟️ Azul</button>
+            </div>
+        </section>
+
+        <!-- Aviso de Câmera Ligada Compacto -->
+        <div class="mb-5 bg-gradient-to-r from-emerald-500/15 via-sky-500/15 to-amber-500/15 border border-emerald-400/30 rounded-2xl px-4 py-3 flex items-center gap-3 shadow-lg">
+            <div class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-xl shrink-0">
+                📷
+            </div>
+            <div class="text-xs sm:text-sm text-slate-200 leading-snug">
+                <span class="font-black text-emerald-300">Melhor experiência com a câmera ligada!</span>
+                Jogue em um <strong>ambiente iluminado</strong> e <strong>afaste-se da webcam</strong> até aparecer da cabeça aos pés (ou use o mouse para testar).
+            </div>
+        </div>
+
+        <!-- Grade 4 Colunas (todos visíveis sem rolar) -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <!-- 1. Goleiro Paredão -->
+            <a href="goleiro_paredao.html" class="hr-card group bg-slate-900/85 hover:bg-slate-900 border border-slate-800 hover:border-amber-400/60 rounded-2xl p-4 sm:p-5 flex flex-col justify-between transition-all duration-200 shadow-xl hover:-translate-y-0.5">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-3">
+                        <div class="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-400/30 flex items-center justify-center text-xl shrink-0">
+                            🧱
+                        </div>
+                        <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                            Setores 6×4
+                        </span>
+                    </div>
+                    <h2 class="text-lg font-black text-white group-hover:text-amber-300 transition">
+                        Goleiro Paredão
+                    </h2>
+                    <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">
+                        Alcance o setor verde com a <strong>mão</strong> (em cima) ou <strong>pé</strong> (embaixo/meio para bônus), com troca de lado!
+                    </p>
+                </div>
+                <div class="mt-4 pt-3 border-t border-slate-800/90 flex items-center justify-end">
+                    <span class="text-xs font-black text-amber-400 group-hover:translate-x-1 transition">
+                        Entrar no Jogo →
+                    </span>
+                </div>
+            </a>
+
+            <!-- 2. Goleiro Movimentação -->
+            <a href="goleiro_movimentacao.html" class="hr-card group bg-slate-900/85 hover:bg-slate-900 border border-slate-800 hover:border-sky-400/60 rounded-2xl p-4 sm:p-5 flex flex-col justify-between transition-all duration-200 shadow-xl hover:-translate-y-0.5">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-3">
+                        <div class="w-10 h-10 rounded-xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center text-xl shrink-0">
+                            🏃
+                        </div>
+                        <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">
+                            5 Atacantes
+                        </span>
+                    </div>
+                    <h2 class="text-lg font-black text-white group-hover:text-sky-300 transition">
+                        Goleiro Movimentação
+                    </h2>
+                    <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">
+                        Acompanhe o jogador <strong>verde</strong> trocando passes ao redor da área para fechar o ângulo e defender o chute.
+                    </p>
+                </div>
+                <div class="mt-4 pt-3 border-t border-slate-800/90 flex items-center justify-end">
+                    <span class="text-xs font-black text-sky-400 group-hover:translate-x-1 transition">
+                        Entrar no Jogo →
+                    </span>
+                </div>
+            </a>
+
+            <!-- 3. Posição & Defesa -->
+            <a href="goleiro_posicao_defesa.html" class="hr-card group bg-slate-900/85 hover:bg-slate-900 border border-slate-800 hover:border-emerald-400/60 rounded-2xl p-4 sm:p-5 flex flex-col justify-between transition-all duration-200 shadow-xl hover:-translate-y-0.5">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-3">
+                        <div class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-400/30 flex items-center justify-center text-xl shrink-0">
+                            ⚡
+                        </div>
+                        <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                            Canto → Meio
+                        </span>
+                    </div>
+                    <h2 class="text-lg font-black text-white group-hover:text-emerald-300 transition">
+                        Posição & Defesa
+                    </h2>
+                    <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">
+                        Vá para o canto verde, defenda o arremesso e volte para o meio do gol para se reposicionar por lances.
+                    </p>
+                </div>
+                <div class="mt-4 pt-3 border-t border-slate-800/90 flex items-center justify-end">
+                    <span class="text-xs font-black text-emerald-400 group-hover:translate-x-1 transition">
+                        Entrar no Jogo →
+                    </span>
+                </div>
+            </a>
+
+            <!-- 4. Defesa Sete Metros -->
+            <a href="defesa_sete_metros.html" class="hr-card group bg-slate-900/85 hover:bg-slate-900 border border-slate-800 hover:border-rose-400/60 rounded-2xl p-4 sm:p-5 flex flex-col justify-between transition-all duration-200 shadow-xl hover:-translate-y-0.5">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-3">
+                        <div class="w-10 h-10 rounded-xl bg-rose-500/15 border border-rose-400/30 flex items-center justify-center text-xl shrink-0">
+                            🧤
+                        </div>
+                        <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">
+                            Clássico 7m
+                        </span>
+                    </div>
+                    <h2 class="text-lg font-black text-white group-hover:text-rose-300 transition">
+                        Defesa Sete Metros
+                    </h2>
+                    <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">
+                        Duelo direto de goleiro na marca de 7 metros contra a máquina, com níveis Fácil, Médio e Difícil.
+                    </p>
+                </div>
+                <div class="mt-4 pt-3 border-t border-slate-800/90 flex items-center justify-end">
+                    <span class="text-xs font-black text-rose-400 group-hover:translate-x-1 transition">
+                        Entrar no Jogo →
+                    </span>
+                </div>
+            </a>
+        </section>
+
+        <footer class="mt-4 text-center text-[11px] text-slate-500">
+            Handebol Trainee • Escolha um jogo para configurar dificuldade, formato, tema e ver o Top 5.
+        </footer>
+    </div>
+
+    <script>
+        function updateThemeButtons() {
+            const currentTheme = HandebolRanking.applyTheme();
+            document.querySelectorAll('.theme-btn').forEach(button => {
+                const isSelected = button.dataset.theme === currentTheme;
+                button.setAttribute('aria-pressed', String(isSelected));
+                button.className = isSelected
+                    ? 'theme-btn rounded-xl border px-3 py-2 text-[11px] font-bold transition cursor-pointer bg-amber-500/20 border-amber-400 text-white'
+                    : 'theme-btn rounded-xl border px-3 py-2 text-[11px] font-bold transition cursor-pointer bg-slate-800 border-slate-700 text-slate-300';
+            });
+        }
+
+        document.querySelectorAll('.theme-btn').forEach(button => button.addEventListener('click', () => {
+            HandebolRanking.setTheme(button.dataset.theme);
+            updateThemeButtons();
+        }));
+
+        updateThemeButtons();
+    </script>
+</body>
+</html>

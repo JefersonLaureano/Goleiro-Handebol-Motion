@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Goleiro Paredão - Handebol Trainee</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="ranking_system.js"></script>
+    <script src="pose_tracker.js"></script>
+    <script src="sound_system.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800;900&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            overflow: hidden;
+            background-color: #0f172a;
+            color: white;
+            user-select: none;
+        }
+        canvas#gameCanvas { display: block; width: 100vw; height: 100vh; }
+        @keyframes popIn {
+            0% { transform: translate(-50%, -50%) scale(0.5); opacity: 0; }
+            60% { transform: translate(-50%, -50%) scale(1.1); opacity: 1; }
+            100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+        }
+        .animate-pop { animation: popIn 0.28s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+    </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- HUD Superior Compacto (Fora do Gol) -->
+    <div class="absolute top-0 left-0 right-0 px-3 py-2 sm:px-4 sm:py-2.5 flex justify-between items-center pointer-events-none gap-2 z-10">
+        <div class="bg-slate-900/85 backdrop-blur-md border border-slate-700/80 rounded-2xl px-3 py-1.5 shadow-xl flex items-center gap-3 pointer-events-auto">
+            <div class="text-center">
+                <div id="matchProgressLabel" class="text-[10px] uppercase tracking-wider text-purple-300 font-bold">Lance</div>
+                <div id="matchProgressValue" class="text-lg sm:text-xl font-black text-white leading-none mt-0.5">1/10</div>
+            </div>
+            <div class="h-6 w-px bg-slate-700"></div>
+            <div class="text-center">
+                <div class="text-[10px] uppercase tracking-wider text-emerald-400 font-bold">Defesas</div>
+                <div id="statSaves" class="text-lg sm:text-xl font-black text-white leading-none mt-0.5">0</div>
+            </div>
+            <div class="h-6 w-px bg-slate-700"></div>
+            <div class="text-center">
+                <div class="text-[10px] uppercase tracking-wider text-rose-400 font-bold">Gols</div>
+                <div id="statGoals" class="text-lg sm:text-xl font-black text-white leading-none mt-0.5">0</div>
+            </div>
+            <div class="h-6 w-px bg-slate-700"></div>
+            <div class="text-center">
+                <div class="text-[10px] uppercase tracking-wider text-amber-400 font-bold">Pontos</div>
+                <div id="scorePoints" class="text-lg sm:text-xl font-black text-amber-300 leading-none mt-0.5">0</div>
+            </div>
+        </div>
+
+        <div id="turnBadge" class="bg-emerald-500 text-slate-950 font-black uppercase tracking-wide px-4 py-1.5 rounded-xl shadow-xl text-xs sm:text-sm flex items-center gap-1.5 pointer-events-none">
+            <span>🟩</span>
+            <span id="turnText">Goleiro Paredão • Setores</span>
+        </div>
+
+        <div class="flex items-center gap-1.5 pointer-events-auto">
+            <a href="index.html" class="bg-slate-800/90 hover:bg-slate-700 border border-slate-600 text-white text-xs font-semibold px-2.5 py-2 rounded-xl shadow-lg transition">
+                ← Central
+            </a>
+            <button id="toggleInputBtn" class="bg-slate-800/90 hover:bg-slate-700 border border-slate-600 text-xs font-semibold px-2.5 py-2 rounded-xl shadow-lg transition cursor-pointer">
+                📷 <span id="inputModeLabel" class="text-emerald-400">Webcam</span>
+            </button>
+            <button id="toggleQualityBtn" class="bg-slate-800/90 hover:bg-slate-700 border border-slate-600 text-xs font-semibold px-2.5 py-2 rounded-xl shadow-lg transition cursor-pointer">
+                ⚡ <span id="qualityModeLabel" class="text-emerald-400">Rápido</span>
+            </button>
+            <button id="toggleSoundBtn" class="bg-slate-800/90 hover:bg-slate-700 border border-slate-600 text-xs font-semibold px-2.5 py-2 rounded-xl shadow-lg transition cursor-pointer">🔊</button>
+            <button id="toggleFullscreenBtn" class="bg-slate-800/90 hover:bg-slate-700 border border-slate-600 text-xs font-semibold px-2.5 py-2 rounded-xl shadow-lg transition cursor-pointer">⛶</button>
+            <button id="openMenuBtn" class="bg-slate-800/90 hover:bg-slate-700 border border-slate-600 text-white text-xs font-semibold px-2.5 py-2 rounded-xl shadow-lg transition cursor-pointer">
+                ⚙️ Menu
+            </button>
+            <button id="resetBtn" class="bg-rose-600/90 hover:bg-rose-500 text-white text-xs font-semibold px-2.5 py-2 rounded-xl shadow-lg transition cursor-pointer">
+                Reiniciar
+            </button>
+        </div>
+    </div>
+
+    <!-- Menu Inicial (2 Colunas: Configurações | Top 10) -->
+    <div id="startMenuOverlay" class="fixed inset-0 z-30 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="w-full max-w-4xl bg-slate-900 border border-slate-700/80 rounded-3xl p-5 sm:p-6 shadow-2xl max-h-[94vh] overflow-y-auto">
+            <div class="flex items-center justify-between gap-3 mb-4">
+                <div>
+                    <div class="text-xs font-bold uppercase tracking-wider text-emerald-400">Deslocamento & Posições de Defesa</div>
+                    <h1 class="text-2xl sm:text-3xl font-black text-white">🧱 Goleiro Paredão</h1>
+                </div>
+                <div class="text-right bg-slate-800/80 border border-slate-700 rounded-xl px-3 py-1.5">
+                    <div class="text-[10px] uppercase tracking-wider text-amber-400 font-bold">Recorde</div>
+                    <div id="menuBestScore" class="text-base font-black text-white">0 pts</div>
+                    <div id="menuBestSaves" class="text-[11px] font-bold text-sky-400">Defesas: 0</div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                <div class="lg:col-span-7">
+                    <div class="bg-slate-800/60 border border-slate-700/70 rounded-2xl p-3 mb-3 text-xs text-slate-300 space-y-1">
+                        <div>• <strong class="text-emerald-400">Quadrado Verde em cima:</strong> defenda com a <strong>Mão</strong> (+100 pts).</div>
+                        <div>• <strong class="text-sky-400">Quadrado Verde no meio:</strong> vale <strong>Mão</strong> (+100 pts) ou <strong>Pé</strong> (<strong class="text-amber-300">+150 pts</strong>).</div>
+                        <div>• <strong class="text-amber-300">Quadrado Verde embaixo:</strong> defenda com o <strong>Pé</strong> (+150 pts).</div>
+                        <div>• Se você defender em um canto, o próximo lance sai <strong>automaticamente do outro lado</strong>!</div>
+                    </div>
+
+                    <div class="mb-3">
+                        <div class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">1. Dificuldade (Tempo do Setor)</div>
+                        <div class="grid grid-cols-3 gap-2">
+                            <button data-difficulty="easy" class="diff-btn p-2 rounded-xl border text-center transition cursor-pointer bg-slate-800/70 border-slate-700 text-slate-300">
+                                <div class="text-sm font-black">🟢 Fácil</div>
+                                <div class="text-[10px] text-slate-400">2.4s p/ alcançar</div>
+                            </button>
+                            <button data-difficulty="medium" class="diff-btn p-2 rounded-xl border text-center transition cursor-pointer bg-amber-500/20 border-amber-400 text-white">
+                                <div class="text-sm font-black">🟡 Médio</div>
+                                <div class="text-[10px] text-slate-300">1.7s p/ alcançar</div>
+                            </button>
+                            <button data-difficulty="hard" class="diff-btn p-2 rounded-xl border text-center transition cursor-pointer bg-slate-800/70 border-slate-700 text-slate-300">
+                                <div class="text-sm font-black">🔴 Difícil</div>
+                                <div class="text-[10px] text-slate-400">1.1s p/ alcançar</div>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <div class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">2. Formato da Competição</div>
+                        <div class="grid grid-cols-4 gap-1.5 mb-2">
+                            <button data-comp="rounds" class="comp-btn py-2 rounded-xl text-xs font-bold border transition cursor-pointer bg-sky-500/20 border-sky-400 text-white">🎯 Lances</button>
+                            <button data-comp="time" class="comp-btn py-2 rounded-xl text-xs font-bold border transition cursor-pointer bg-slate-800 border-slate-700 text-slate-300">⏱️ Tempo</button>
+                            <button data-comp="survival" class="comp-btn py-2 rounded-xl text-xs font-bold border transition cursor-pointer bg-slate-800 border-slate-700 text-slate-300">❤️ Vidas</button>
+                            <button data-comp="free" class="comp-btn py-2 rounded-xl text-xs font-bold border transition cursor-pointer bg-slate-800 border-slate-700 text-slate-300">♾️ Livre</button>
+                        </div>
+                        <div id="compValRow" class="grid grid-cols-4 gap-1.5">
+                            <button data-val="0" class="val-btn py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer bg-slate-800 border-slate-700 text-slate-300">5</button>
+                            <button data-val="1" class="val-btn py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer bg-amber-500 text-slate-950 border-amber-400">10</button>
+                            <button data-val="2" class="val-btn py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer bg-slate-800 border-slate-700 text-slate-300">15</button>
+                            <button data-val="3" class="val-btn py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer bg-slate-800 border-slate-700 text-slate-300">30</button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+                        <div>
+                            <div class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">3. Preparo</div>
+                            <div class="flex gap-1.5">
+                                <button data-prep="3" class="prep-btn flex-1 py-2 rounded-xl text-xs font-bold border transition cursor-pointer">3s</button>
+                                <button data-prep="5" class="prep-btn flex-1 py-2 rounded-xl text-xs font-bold border transition cursor-pointer">5s</button>
+                                <button data-prep="8" class="prep-btn flex-1 py-2 rounded-xl text-xs font-bold border transition cursor-pointer">8s</button>
+                            </div>
+                        </div>
+                        <div>
+                            <div class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">4. Tema (Projetor)</div>
+                            <div class="grid grid-cols-3 gap-1.5">
+                                <button data-theme="dark" class="theme-btn py-2 rounded-xl text-[11px] font-bold border transition cursor-pointer">🌙 Escuro</button>
+                                <button data-theme="olympic" class="theme-btn py-2 rounded-xl text-[11px] font-bold border transition cursor-pointer">☀️ Clara</button>
+                                <button data-theme="sport_blue" class="theme-btn py-2 rounded-xl text-[11px] font-bold border transition cursor-pointer">🏟️ Azul</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flex gap-2.5">
+                        <a href="index.html" class="px-4 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-sm transition">
+                            ← Voltar
+                        </a>
+                        <button id="startMatchBtn" class="flex-1 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-base uppercase tracking-wide shadow-xl transition cursor-pointer">
+                            ▶ Iniciar Partida
+                        </button>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-5 bg-slate-800/50 border border-slate-700/70 rounded-2xl p-3.5">
+                    <div id="menuTop10Panel"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Fim de Partida -->
+    <div id="gameOverOverlay" class="hidden fixed inset-0 z-30 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="w-full max-w-md bg-slate-900 border border-slate-700/80 rounded-3xl p-6 sm:p-8 shadow-2xl text-center">
+            <div id="gameOverBadge" class="inline-block px-3 py-1 rounded-full text-xs font-black uppercase bg-emerald-500/20 text-emerald-300 mb-2">Goleiro Paredão</div>
+            <h2 id="gameOverTitle" class="text-3xl font-black text-white">🧤 Fim de Treino!</h2>
+            <p id="gameOverSubtitle" class="text-sm text-slate-300 mt-1 mb-5"></p>
+
+            <div class="bg-slate-800/80 border border-slate-700 rounded-2xl p-4 mb-5">
+                <div class="text-xs uppercase tracking-wider text-amber-400 font-bold">Pontuação Final</div>
+                <div id="finalPoints" class="text-4xl font-black text-amber-300 mt-1">0 pts</div>
+                <div id="newRecordBadge" class="hidden mt-1.5 text-xs font-black text-emerald-400">🔥 NOVO RECORDE DO NÍVEL!</div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 mb-6">
+                <div class="bg-slate-800/60 rounded-xl p-2.5">
+                    <div class="text-[10px] uppercase text-slate-400 font-bold">Defesas</div>
+                    <div id="finalSaves" class="text-xl font-black text-emerald-400">0</div>
+                </div>
+                <div class="bg-slate-800/60 rounded-xl p-2.5">
+                    <div class="text-[10px] uppercase text-slate-400 font-bold">Gols</div>
+                    <div id="finalGoals" class="text-xl font-black text-rose-400">0</div>
+                </div>
+                <div class="bg-slate-800/60 rounded-xl p-2.5">
+                    <div class="text-[10px] uppercase text-slate-400 font-bold">Recorde</div>
+                    <div id="finalBest" class="text-xl font-black text-amber-300">0</div>
+                </div>
+            </div>
+
+            <div class="flex gap-2">
+                <button id="playAgainBtn" class="flex-1 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs sm:text-sm uppercase transition cursor-pointer">🔄 Jogar</button>
+                <button id="overRankBtn" class="px-4 py-3 rounded-2xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-300 font-black text-xs sm:text-sm uppercase transition cursor-pointer">🏆 Top 5</button>
+                <button id="backToMenuBtn" class="flex-1 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-bold text-xs sm:text-sm uppercase transition cursor-pointer">⚙️ Menu</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Feedback Central -->
+    <div id="feedbackOverlay" class="hidden absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-20 pointer-events-none text-center">
+        <div id="feedbackText" class="text-5xl sm:text-7xl font-black italic tracking-tight drop-shadow-[0_6px_20px_rgba(0,0,0,0.85)]">DEFENDEU!</div>
+        <div id="feedbackSub" class="text-sm sm:text-lg font-bold bg-slate-950/80 px-4 py-1.5 rounded-full mt-2 inline-block text-slate-200"></div>
+    </div>
+
+    <!-- Câmera PiP -->
+    <div id="pipContainer" class="absolute bottom-2 right-2 w-36 h-24 sm:w-44 sm:h-28 bg-slate-950 border-2 border-slate-700 rounded-2xl overflow-hidden shadow-2xl z-10">
+        <video id="webcamVideo" class="hidden" playsinline autoplay muted></video>
+        <canvas id="pipCanvas" class="w-full h-full object-cover transform -scale-x-100"></canvas>
+        <div id="camStatusBadge" class="absolute top-1 left-1 bg-slate-900/85 text-[9px] font-semibold px-1.5 py-0.5 rounded text-amber-300">Iniciando câmera...</div>
+        <div id="handStateBadge" class="absolute bottom-1 left-1 right-1 text-center text-[9px] font-black px-1.5 py-0.5 rounded bg-slate-900/90 text-slate-300 truncate">AGUARDANDO</div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const pipCanvas = document.getElementById('pipCanvas');
+        const pipCtx = pipCanvas.getContext('2d');
+        const videoElement = document.getElementById('webcamVideo');
+
+        // Gol dividido em 6 colunas x 4 linhas (24 setores)
+        const GOAL = { x1: 0.12, y1: 0.14, x2: 0.88, y2: 0.78 };
+        const COLS = 6;
+        const ROWS = 4;
+
+        const DIFFICULTY_CONFIG = {
+            easy:   { label: 'Fácil',   sectorTime: 2.40 },
+            medium: { label: 'Médio',   sectorTime: 1.70 },
+            hard:   { label: 'Difícil', sectorTime: 1.15 }
+        };
+
+        const COMP_OPTIONS = {
+            rounds: [5, 10, 15, 30],
+            time: [30, 60, 90, 120],
+            survival: [1, 3, 5, 10]
+        };
+
+        const STATE = {
+            mode: 'MENU', // MENU, COUNTDOWN, SECTOR_ACTIVE, TURN_RESULT, GAME_OVER
+            difficulty: 'medium',
+            compType: 'rounds', // 'rounds' | 'time' | 'survival' | 'free'
+            valIdx: 1,
+            formatKey: '10',
+            maxRounds: 10,
+            maxLives: 5,
+            lives: 5,
+            timeRemaining: 60,
+            prepSeconds: HandebolRanking.getSettings().prepSeconds,
+            roundsPlayed: 0,
+            saves: 0,
+            aiGoals: 0,
+            points: 0,
+            streak: 0,
+            bestStreak: 0,
+            forceSide: null, // 'left' | 'right' | null -> força próximo lance do outro lado
+            countdownTimer: 0,
+            stateTimer: 0,
+            useWebcam: HandebolRanking.getSettings().inputMode === 'webcam',
+            webcamReady: false,
+            lastTime: performance.now()
+        };
+
+        // Setor verde ativo atual
+        const activeSector = {
+            col: 0,
+            row: 0,
+            rule: 'hand', // 'hand' (row 0), 'either' (rows 1-2), 'foot' (row 3)
+            timer: 0,
+            maxTime: 1.7,
+            result: null // { col, row, type: 'save' | 'goal', timer: 0 }
+        };
+
+        const POSE_JOINTS = {
+            nose: 0, leftShoulder: 11, rightShoulder: 12,
+            leftElbow: 13, rightElbow: 14, leftWrist: 15, rightWrist: 16,
+            leftHip: 23, rightHip: 24, leftKnee: 25, rightKnee: 26,
+            leftAnkle: 27, rightAnkle: 28, leftHeel: 29, rightHeel: 30, leftFoot: 31, rightFoot: 32
+        };
+
+        const poseData = { detected: false, joints: {} };
+        const mouseData = { x: 0.5, y: 0.5 };
+
+        const matchProgressLabel = document.getElementById('matchProgressLabel');
+        const matchProgressValue = document.getElementById('matchProgressValue');
+        const statSavesEl = document.getElementById('statSaves');
+        const statGoalsEl = document.getElementById('statGoals');
+        const scorePointsEl = document.getElementById('scorePoints');
+        const turnText = document.getElementById('turnText');
+        const feedbackOverlay = document.getElementById('feedbackOverlay');
+        const feedbackText = document.getElementById('feedbackText');
+        const feedbackSub = document.getElementById('feedbackSub');
+        const camStatusBadge = document.getElementById('camStatusBadge');
+        const handStateBadge = document.getElementById('handStateBadge');
+        const inputModeLabel = document.getElementById('inputModeLabel');
+        const startMenuOverlay = document.getElementById('startMenuOverlay');
+        const gameOverOverlay = document.getElementById('gameOverOverlay');
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            pipCanvas.width = 320;
+            pipCanvas.height = 240;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        const poseTracker = HandebolPoseTracker.create({
+            state: STATE,
+            poseData,
+            poseJoints: POSE_JOINTS,
+            videoElement,
+            pipCanvas,
+            pipCtx,
+            camStatusBadge,
+            inputModeLabel,
+            qualityBtn: document.getElementById('toggleQualityBtn'),
+            qualityLabel: document.getElementById('qualityModeLabel')
+        });
+
+        HandebolSound.bindMuteButton(document.getElementById('toggleSoundBtn'));
+        HandebolSound.bindFullscreenButton(document.getElementById('toggleFullscreenBtn'));
+
+        async function initWebcamAndPose() {
+            return poseTracker.init();
+        }
+
+        canvas.addEventListener('pointermove', (e) => {
+            mouseData.x = e.clientX / canvas.width;
+            mouseData.y = e.clientY / canvas.height;
+        });
+
+        document.getElementById('toggleInputBtn').addEventListener('click', () => {
+            if (!STATE.webcamReady && !STATE.useWebcam) initWebcamAndPose();
+            STATE.useWebcam = !STATE.useWebcam;
+            inputModeLabel.textContent = STATE.useWebcam ? 'Webcam' : 'Mouse';
+            inputModeLabel.className = STATE.useWebcam ? 'text-emerald-400' : 'text-amber-400';
+        });
+
+        function syncFormatKey() {
+            if (STATE.compType === 'free') { STATE.formatKey = 'free'; return; }
+            const v = COMP_OPTIONS[STATE.compType][STATE.valIdx];
+            if (STATE.compType === 'rounds') STATE.formatKey = String(v);
+            else if (STATE.compType === 'time') STATE.formatKey = `${v}s`;
+            else STATE.formatKey = `surv_${v}`;
+        }
+
+        function getFormatLabel() {
+            if (STATE.compType === 'free') return 'Treino Livre';
+            const v = COMP_OPTIONS[STATE.compType][STATE.valIdx];
+            if (STATE.compType === 'rounds') return `${v} Lances`;
+            if (STATE.compType === 'time') return `${v}s`;
+            return v === 1 ? '1 Vida' : `${v} Vidas`;
+        }
+
+        function getBestScore(d = STATE.difficulty, fmt = STATE.formatKey) {
+            return HandebolRanking.getBestScore('paredao', d, fmt);
+        }
+
+        function updateMenuUI() {
+            syncFormatKey();
+            document.querySelectorAll('.diff-btn').forEach(b => {
+                const a = b.dataset.difficulty === STATE.difficulty;
+                b.className = a ? 'diff-btn p-2.5 rounded-xl border text-center transition cursor-pointer bg-amber-500/20 border-amber-400 text-white' : 'diff-btn p-2.5 rounded-xl border text-center transition cursor-pointer bg-slate-800/70 border-slate-700 text-slate-300';
+            });
+            document.querySelectorAll('.comp-btn').forEach(b => {
+                const a = b.dataset.comp === STATE.compType;
+                b.className = a ? 'comp-btn py-2 rounded-xl text-xs font-bold border transition cursor-pointer bg-sky-500/20 border-sky-400 text-white' : 'comp-btn py-2 rounded-xl text-xs font-bold border transition cursor-pointer bg-slate-800 border-slate-700 text-slate-300';
+            });
+            const valRow = document.getElementById('compValRow');
+            valRow.classList.toggle('hidden', STATE.compType === 'free');
+            if (STATE.compType !== 'free') {
+                const opts = COMP_OPTIONS[STATE.compType];
+                document.querySelectorAll('.val-btn').forEach((b, i) => {
+                    const v = opts[i];
+                    b.textContent = STATE.compType === 'time' ? `${v}s` : (STATE.compType === 'survival' ? (v === 1 ? '1 vida' : `${v} vidas`) : `${v}`);
+                    const a = i === STATE.valIdx;
+                    b.className = a ? 'val-btn py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer bg-amber-500 text-slate-950 border-amber-400' : 'val-btn py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer bg-slate-800 border-slate-700 text-slate-300';
+                });
+            }
+            document.querySelectorAll('.prep-btn').forEach(b => {
+                const a = Number(b.dataset.prep) === STATE.prepSeconds;
+                b.className = a ? 'prep-btn flex-1 py-2 rounded-xl text-xs font-bold border transition cursor-pointer bg-emerald-500/20 border-emerald-400 text-white' : 'prep-btn flex-1 py-2 rounded-xl text-xs font-bold border transition cursor-pointer bg-slate-800 border-slate-700 text-slate-300';
+            });
+            const best = getBestScore();
+            document.getElementById('menuBestScore').textContent = STATE.compType === 'free' ? 'Sem ranking' : `${best} pts`;
+            document.getElementById('menuBestSaves').textContent = getFormatLabel();
+            const curTheme = HandebolRanking.applyTheme();
+            document.querySelectorAll('.theme-btn').forEach(b => {
+                const a = b.dataset.theme === curTheme;
+                b.className = a ? 'theme-btn py-2 rounded-xl text-[11px] font-bold border transition cursor-pointer bg-amber-500/20 border-amber-400 text-white' : 'theme-btn py-2 rounded-xl text-[11px] font-bold border transition cursor-pointer bg-slate-800 border-slate-700 text-slate-300';
+            });
+            HandebolRanking.renderInlinePanel(document.getElementById('menuTop10Panel'), {
+                gameId: 'paredao',
+                difficulty: STATE.difficulty,
+                formatKey: STATE.formatKey,
+                categoryLabel: `${DIFFICULTY_CONFIG[STATE.difficulty].label} • ${getFormatLabel()}`,
+                onUpdate: updateMenuUI
+            });
+        }
+
+        document.querySelectorAll('.theme-btn').forEach(b => b.addEventListener('click', () => {
+            HandebolRanking.setTheme(b.dataset.theme);
+            updateMenuUI();
+        }));
+
+        function openRankingModal() {
+            syncFormatKey();
+            HandebolRanking.openModal({
+                gameId: 'paredao',
+                gameTitle: '🧱 Goleiro Paredão',
+                difficulty: STATE.difficulty,
+                formatKey: STATE.formatKey,
+                categoryLabel: `${DIFFICULTY_CONFIG[STATE.difficulty].label} • ${getFormatLabel()}`,
+                onUpdate: updateMenuUI
+            });
+        }
+
+        document.querySelectorAll('.diff-btn').forEach(b => b.addEventListener('click', () => { STATE.difficulty = b.dataset.difficulty; updateMenuUI(); }));
+        document.querySelectorAll('.comp-btn').forEach(b => b.addEventListener('click', () => { STATE.compType = b.dataset.comp; updateMenuUI(); }));
+        document.querySelectorAll('.val-btn').forEach(b => b.addEventListener('click', () => { STATE.valIdx = Number(b.dataset.val); updateMenuUI(); }));
+        document.querySelectorAll('.prep-btn').forEach(b => b.addEventListener('click', () => { STATE.prepSeconds = Number(b.dataset.prep); updateMenuUI(); }));
+
+        document.getElementById('overRankBtn').addEventListener('click', openRankingModal);
+        document.getElementById('startMatchBtn').addEventListener('click', () => { HandebolSound.playWhistle(); startMatch(); });
+        document.getElementById('playAgainBtn').addEventListener('click', startMatch);
+        document.getElementById('resetBtn').addEventListener('click', startMatch);
+        document.getElementById('openMenuBtn').addEventListener('click', openMenu);
+        document.getElementById('backToMenuBtn').addEventListener('click', openMenu);
+
+        function openMenu() {
+            STATE.mode = 'MENU';
+            activeSector.result = null;
+            feedbackOverlay.classList.add('hidden');
+            gameOverOverlay.classList.add('hidden');
+            startMenuOverlay.classList.remove('hidden');
+            updateMenuUI();
+        }
+
+        function updateHUD() {
+            if (STATE.compType === 'survival') {
+                matchProgressLabel.textContent = 'Vidas';
+                matchProgressValue.textContent = STATE.maxLives <= 5
+                    ? ('❤️'.repeat(Math.max(0, STATE.lives)) + '🖤'.repeat(Math.max(0, STATE.maxLives - STATE.lives)))
+                    : `❤️ ${STATE.lives}/${STATE.maxLives}`;
+                matchProgressValue.className = 'text-sm sm:text-base font-black leading-none mt-0.5';
+            } else if (STATE.compType === 'time') {
+                matchProgressLabel.textContent = 'Tempo';
+                const secs = Math.max(0, Math.ceil(STATE.timeRemaining));
+                matchProgressValue.textContent = `${secs}s`;
+                matchProgressValue.className = secs <= 10 ? 'text-lg sm:text-xl font-black text-rose-400 leading-none mt-0.5' : 'text-lg sm:text-xl font-black text-white leading-none mt-0.5';
+            } else {
+                matchProgressLabel.textContent = 'Lance';
+                matchProgressValue.textContent = STATE.compType === 'rounds'
+                    ? `${Math.min(STATE.roundsPlayed + 1, STATE.maxRounds)}/${STATE.maxRounds}`
+                    : String(STATE.roundsPlayed + 1);
+                matchProgressValue.className = 'text-lg sm:text-xl font-black text-white leading-none mt-0.5';
+            }
+            statSavesEl.textContent = String(STATE.saves);
+            statGoalsEl.textContent = String(STATE.aiGoals);
+            scorePointsEl.textContent = String(STATE.points);
+        }
+
+        function startMatch() {
+            syncFormatKey();
+            STATE.roundsPlayed = 0;
+            STATE.maxRounds = STATE.compType === 'rounds' ? COMP_OPTIONS.rounds[STATE.valIdx] : 0;
+            STATE.timeRemaining = STATE.compType === 'time' ? COMP_OPTIONS.time[STATE.valIdx] : 0;
+            STATE.maxLives = STATE.compType === 'survival' ? COMP_OPTIONS.survival[STATE.valIdx] : 5;
+            STATE.lives = STATE.maxLives;
+            STATE.saves = 0;
+            STATE.aiGoals = 0;
+            STATE.points = 0;
+            STATE.streak = 0;
+            STATE.bestStreak = 0;
+            STATE.forceSide = null;
+            STATE.countdownTimer = STATE.prepSeconds;
+            activeSector.result = null;
+            startMenuOverlay.classList.add('hidden');
+            gameOverOverlay.classList.add('hidden');
+            STATE.mode = 'COUNTDOWN';
+            turnText.textContent = `Posicione-se no meio! (${DIFFICULTY_CONFIG[STATE.difficulty].label})`;
+            updateHUD();
+        }
+
+        function getSectorRect(col, row) {
+            const cw = (GOAL.x2 - GOAL.x1) / COLS;
+            const rh = (GOAL.y2 - GOAL.y1) / ROWS;
+            return {
+                x1: GOAL.x1 + col * cw,
+                y1: GOAL.y1 + row * rh,
+                x2: GOAL.x1 + (col + 1) * cw,
+                y2: GOAL.y1 + (row + 1) * rh
+            };
+        }
+
+        function pointInRect(pt, r, pad = 0.01) {
+            return pt && pt.visible !== false && pt.x >= r.x1 - pad && pt.x <= r.x2 + pad && pt.y >= r.y1 - pad && pt.y <= r.y2 + pad;
+        }
+
+        function getPlayerBodyPoints() {
+            if (!STATE.useWebcam || !poseData.detected) {
+                return [{ x: mouseData.x, y: mouseData.y, visible: true }];
+            }
+            return Object.values(poseData.joints).filter(j => j && j.visible);
+        }
+
+        function isSectorOccupiedByGK(col, row) {
+            const r = getSectorRect(col, row);
+            return getPlayerBodyPoints().some(pt => pointInRect(pt, r, 0.015));
+        }
+
+        function spawnNextSector() {
+            STATE.mode = 'SECTOR_ACTIVE';
+            activeSector.result = null;
+            const speedFactor = STATE.compType === 'survival'
+                ? Math.max(0.60, 1 - Math.floor(STATE.saves / 4) * 0.06)
+                : 1;
+            activeSector.maxTime = DIFFICULTY_CONFIG[STATE.difficulty].sectorTime * speedFactor;
+            activeSector.timer = activeSector.maxTime;
+
+            // Filtra colunas permitidas (força lado oposto se o goleiro foi para o canto!)
+            let allowedCols = [0, 1, 2, 3, 4, 5];
+            if (STATE.forceSide === 'left') allowedCols = [0, 1];
+            else if (STATE.forceSide === 'right') allowedCols = [4, 5];
+
+            // Nunca aparece onde o goleiro já está posicionado
+            let candidates = [];
+            for (const c of allowedCols) {
+                for (let r = 0; r < ROWS; r++) {
+                    if (!isSectorOccupiedByGK(c, r)) {
+                        candidates.push({ col: c, row: r });
+                    }
+                }
+            }
+
+            // Fallback caso o lado forçado inteiro esteja coberto: qualquer setor livre longe do centro do goleiro
+            if (candidates.length === 0) {
+                for (let c = 0; c < COLS; c++) {
+                    for (let r = 0; r < ROWS; r++) {
+                        if (!isSectorOccupiedByGK(c, r)) candidates.push({ col: c, row: r });
+                    }
+                }
+            }
+            if (candidates.length === 0) candidates = [{ col: 0, row: 0 }, { col: 5, row: 3 }];
+
+            const pick = candidates[Math.floor(Math.random() * candidates.length)];
+            activeSector.col = pick.col;
+            activeSector.row = pick.row;
+            activeSector.rule = pick.row === 0 ? 'hand' : (pick.row === 3 ? 'foot' : 'either');
+
+            const ruleLabel = activeSector.rule === 'hand' ? 'MÃO' : (activeSector.rule === 'foot' ? 'PÉ' : 'MÃO ou PÉ+');
+            turnText.textContent = `Setor Verde: ${ruleLabel} • ${DIFFICULTY_CONFIG[STATE.difficulty].label}`;
+        }
+
+        function checkSectorDefense() {
+            const r = getSectorRect(activeSector.col, activeSector.row);
+            if (!STATE.useWebcam || !poseData.detected) {
+                const hit = pointInRect({ x: mouseData.x, y: mouseData.y, visible: true }, r, 0.01);
+                return hit ? { saved: true, usedFoot: activeSector.rule === 'foot' } : { saved: false };
+            }
+
+            const j = poseData.joints;
+            const hands = [j.leftWrist, j.rightWrist];
+            const feet = [j.leftFoot, j.rightFoot, j.leftAnkle, j.rightAnkle, j.leftHeel, j.rightHeel, j.leftKnee, j.rightKnee];
+
+            const handHit = hands.some(pt => pointInRect(pt, r, 0.02));
+            const footHit = feet.some(pt => pointInRect(pt, r, 0.02));
+
+            if (activeSector.rule === 'hand') {
+                return handHit ? { saved: true, usedFoot: false } : { saved: false };
+            }
+            if (activeSector.rule === 'foot') {
+                return footHit ? { saved: true, usedFoot: true } : { saved: false };
+            }
+            // Meio (rows 1 e 2): aceita pé ou mão, mas pé vale mais pontos!
+            if (footHit) return { saved: true, usedFoot: true };
+            if (handHit) return { saved: true, usedFoot: false };
+            return { saved: false };
+        }
+
+        function finishMatch() {
+            STATE.mode = 'GAME_OVER';
+            feedbackOverlay.classList.add('hidden');
+            const prevBest = getBestScore();
+            const isNew = STATE.formatKey !== 'free' && STATE.points > prevBest && STATE.points > 0;
+            const total = STATE.saves + STATE.aiGoals;
+            const pct = total > 0 ? Math.round((STATE.saves / total) * 100) : 0;
+
+            const renderOver = () => {
+                const best = Math.max(getBestScore(), STATE.points);
+                document.getElementById('gameOverBadge').textContent = `Paredão • ${DIFFICULTY_CONFIG[STATE.difficulty].label} • ${getFormatLabel()}`;
+                document.getElementById('gameOverTitle').textContent = pct >= 60 ? '🧤 Paredão!' : '🏁 Fim de Treino!';
+                document.getElementById('gameOverSubtitle').textContent = `${pct}% de defesas • Sequência máxima: ${STATE.bestStreak}`;
+                document.getElementById('finalPoints').textContent = `${STATE.points} pts`;
+                document.getElementById('finalSaves').textContent = String(STATE.saves);
+                document.getElementById('finalGoals').textContent = String(STATE.aiGoals);
+                document.getElementById('finalBest').textContent = STATE.formatKey === 'free' ? '-' : `${best} pts`;
+                document.getElementById('newRecordBadge').classList.toggle('hidden', !isNew);
+                gameOverOverlay.classList.remove('hidden');
+            };
+
+            HandebolRanking.checkAndPrompt({
+                gameId: 'paredao',
+                gameTitle: '🧱 Goleiro Paredão',
+                difficulty: STATE.difficulty,
+                formatKey: STATE.formatKey,
+                categoryLabel: `${DIFFICULTY_CONFIG[STATE.difficulty].label} • ${getFormatLabel()}`,
+                score: STATE.points,
+                saves: STATE.saves,
+                roundsPlayed: STATE.roundsPlayed,
+                extra: `${STATE.saves} def.`
+            }, renderOver);
+        }
+
+        function midpoint(a, b) {
+            if (!a || !a.visible || !b || !b.visible) return null;
+            return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, visible: true };
+        }
+
+        function isFullBodyTracked() {
+            const req = ['nose', 'leftShoulder', 'rightShoulder', 'leftElbow', 'rightElbow', 'leftWrist', 'rightWrist', 'leftHip', 'rightHip', 'leftKnee', 'rightKnee', 'leftAnkle', 'rightAnkle', 'leftFoot', 'rightFoot'];
+            return poseData.detected && req.every(n => poseData.joints[n] && poseData.joints[n].visible);
+        }
+
+        function update(dt) {
+            if (activeSector.result) activeSector.result.timer += dt;
+
+            if (!STATE.useWebcam) {
+                handStateBadge.textContent = 'MOUSE ATIVO';
+                handStateBadge.className = 'absolute bottom-1 left-1 right-1 text-center text-[9px] font-black px-1.5 py-0.5 rounded bg-sky-900/90 text-sky-300 truncate';
+            } else if (isFullBodyTracked()) {
+                handStateBadge.textContent = 'CORPO TODO RASTREADO';
+                handStateBadge.className = 'absolute bottom-1 left-1 right-1 text-center text-[9px] font-black px-1.5 py-0.5 rounded bg-emerald-900/90 text-emerald-300 truncate';
+            } else {
+                handStateBadge.textContent = 'MOSTRE DA CABEÇA AOS PÉS';
+                handStateBadge.className = 'absolute bottom-1 left-1 right-1 text-center text-[9px] font-black px-1.5 py-0.5 rounded bg-amber-900/90 text-amber-300 truncate';
+            }
+
+            if (STATE.mode === 'MENU' || STATE.mode === 'GAME_OVER') return;
+
+            if (STATE.mode === 'COUNTDOWN') {
+                STATE.countdownTimer -= dt;
+                if (STATE.countdownTimer <= 0) {
+                    feedbackOverlay.classList.add('hidden');
+                    spawnNextSector();
+                } else {
+                    feedbackText.textContent = String(Math.max(1, Math.ceil(STATE.countdownTimer)));
+                    feedbackText.className = 'text-6xl sm:text-8xl font-black italic tracking-tight drop-shadow-[0_6px_20px_rgba(0,0,0,0.85)] text-amber-400';
+                    feedbackSub.textContent = 'Fique no meio do gol e prepare-se!';
+                    feedbackOverlay.classList.remove('hidden');
+                }
+                return;
+            }
+
+            if (STATE.compType === 'time') {
+                const prev = Math.ceil(STATE.timeRemaining);
+                STATE.timeRemaining -= dt;
+                if (Math.ceil(STATE.timeRemaining) !== prev) updateHUD();
+                if (STATE.timeRemaining <= 0) {
+                    STATE.timeRemaining = 0;
+                    updateHUD();
+                    finishMatch();
+                    return;
+                }
+            }
+
+            if (STATE.mode === 'SECTOR_ACTIVE') {
+                activeSector.timer -= dt;
+                const check = checkSectorDefense();
+
+                if (check.saved) {
+                    STATE.roundsPlayed++;
+                    STATE.saves++;
+                    const basePts = check.usedFoot ? 150 : 100;
+                    const gained = basePts + STATE.streak * 25;
+                    STATE.points += gained;
+                    STATE.streak++;
+                    STATE.bestStreak = Math.max(STATE.bestStreak, STATE.streak);
+
+                    // Se defendeu em um canto, próximo lance sai automaticamente do outro lado!
+                    if (activeSector.col <= 1) STATE.forceSide = 'right';
+                    else if (activeSector.col >= 4) STATE.forceSide = 'left';
+                    else STATE.forceSide = null;
+
+                    activeSector.result = { col: activeSector.col, row: activeSector.row, type: 'save', timer: 0 };
+                    HandebolSound.playSave();
+                    const title = check.usedFoot ? 'DEFESA COM O PÉ!' : 'DEFENDEU!';
+                    showResult(title, `Lance ${STATE.roundsPlayed}${STATE.maxRounds ? '/' + STATE.maxRounds : ''} • +${gained} pts`, check.usedFoot ? 'text-amber-300' : 'text-emerald-400');
+                    updateHUD();
+                } else if (activeSector.timer <= 0) {
+                    STATE.roundsPlayed++;
+                    STATE.aiGoals++;
+                    STATE.streak = 0;
+                    STATE.forceSide = null;
+                    if (STATE.compType === 'survival') STATE.lives--;
+                    activeSector.result = { col: activeSector.col, row: activeSector.row, type: 'goal', timer: 0 };
+                    const sub = STATE.compType === 'survival'
+                        ? (STATE.lives > 0 ? `Restam ${STATE.lives} vida(s)` : 'Sem vidas!')
+                        : `Lance ${STATE.roundsPlayed}${STATE.maxRounds ? '/' + STATE.maxRounds : ''} • Tempo esgotado`;
+                    HandebolSound.playGoal();
+                    showResult('GOL!', sub, 'text-rose-500');
+                    updateHUD();
+                }
+            }
+
+            if (STATE.mode === 'TURN_RESULT') {
+                STATE.stateTimer -= dt;
+                if (STATE.stateTimer <= 0) {
+                    feedbackOverlay.classList.add('hidden');
+                    if ((STATE.compType === 'survival' && STATE.lives <= 0) ||
+                        (STATE.maxRounds > 0 && STATE.roundsPlayed >= STATE.maxRounds)) {
+                        finishMatch();
+                    } else {
+                        spawnNextSector();
+                    }
+                }
+            }
+        }
+
+        function showResult(title, sub, colorClass) {
+            STATE.mode = 'TURN_RESULT';
+            STATE.stateTimer = 0.65;
+            feedbackText.textContent = title;
+            feedbackText.className = `text-4xl sm:text-6xl font-black italic tracking-tight drop-shadow-[0_6px_20px_rgba(0,0,0,0.85)] ${colorClass}`;
+            feedbackSub.textContent = sub;
+            feedbackOverlay.classList.remove('hidden', 'animate-pop');
+            void feedbackOverlay.offsetWidth;
+            feedbackOverlay.classList.add('animate-pop');
+        }
+
+        function draw() {
+            const w = canvas.width, h = canvas.height;
+            ctx.clearRect(0, 0, w, h);
+
+            // Fundo quadra (adaptado ao tema)
+            const pal = HandebolRanking.getCanvasPalette();
+            const bg = ctx.createLinearGradient(0, 0, 0, h * 0.5);
+            bg.addColorStop(0, pal.bgTop); bg.addColorStop(1, pal.bgMid);
+            ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h * 0.5);
+            ctx.fillStyle = pal.courtFloor; ctx.fillRect(0, h * 0.5, w, h * 0.5);
+
+            // Área 6m
+            ctx.beginPath();
+            ctx.ellipse(w * 0.5, h * GOAL.y2, w * 0.42, h * 0.20, 0, Math.PI, 0, false);
+            ctx.fillStyle = pal.areaFloor; ctx.fill();
+            ctx.lineWidth = 3; ctx.strokeStyle = pal.lineColor; ctx.stroke();
+
+            // Grade de 24 setores (6x4) dentro do gol
+            const gx = w * GOAL.x1, gy = h * GOAL.y1, gw = w * (GOAL.x2 - GOAL.x1), gh = h * (GOAL.y2 - GOAL.y1);
+            const cellW = gw / COLS, cellH = gh / ROWS;
+
+            for (let c = 0; c < COLS; c++) {
+                for (let r = 0; r < ROWS; r++) {
+                    const cx = gx + c * cellW, cy = gy + r * cellH;
+                    const isTarget = STATE.mode === 'SECTOR_ACTIVE' && activeSector.col === c && activeSector.row === r;
+                    const isResult = STATE.mode === 'TURN_RESULT' && activeSector.result && activeSector.result.col === c && activeSector.result.row === r;
+
+                    ctx.save();
+                    if (isTarget) {
+                        const pct = Math.max(0, activeSector.timer / activeSector.maxTime);
+                        ctx.fillStyle = 'rgba(16, 185, 129, 0.42)';
+                        ctx.fillRect(cx + 3, cy + 3, cellW - 6, cellH - 6);
+                        ctx.strokeStyle = '#34d399';
+                        ctx.lineWidth = 4;
+                        ctx.strokeRect(cx + 3, cy + 3, cellW - 6, cellH - 6);
+
+                        // Barra de tempo dentro do quadrado verde
+                        ctx.fillStyle = pct > 0.35 ? '#34d399' : '#fbbf24';
+                        ctx.fillRect(cx + 6, cy + cellH - 11, (cellW - 12) * pct, 5);
+
+                        // Ícone do membro exigido
+                        ctx.fillStyle = '#ffffff';
+                        ctx.font = `900 ${Math.max(14, Math.min(24, cellW * 0.22))}px Inter, sans-serif`;
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        const label = activeSector.rule === 'hand' ? '✋ MÃO' : (activeSector.rule === 'foot' ? '🦶 PÉ' : '🦶/✋');
+                        ctx.fillText(label, cx + cellW / 2, cy + cellH / 2 - 4);
+                    } else if (isResult) {
+                        const ok = activeSector.result.type === 'save';
+                        ctx.fillStyle = ok ? 'rgba(56, 189, 248, 0.45)' : 'rgba(244, 63, 94, 0.50)';
+                        ctx.fillRect(cx + 3, cy + 3, cellW - 6, cellH - 6);
+                        ctx.strokeStyle = ok ? '#38bdf8' : '#f43f5e';
+                        ctx.lineWidth = 4;
+                        ctx.strokeRect(cx + 3, cy + 3, cellW - 6, cellH - 6);
+                    } else {
+                        ctx.fillStyle = 'rgba(15, 23, 42, 0.14)';
+                        ctx.fillRect(cx + 3, cy + 3, cellW - 6, cellH - 6);
+                        ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+                        ctx.lineWidth = 1.5;
+                        ctx.strokeRect(cx + 3, cy + 3, cellW - 6, cellH - 6);
+                    }
+                    ctx.restore();
+                }
+            }
+
+            // Linha do gol + Traves listradas
+            ctx.beginPath(); ctx.moveTo(gx, gy + gh); ctx.lineTo(gx + gw, gy + gh);
+            ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 5; ctx.stroke();
+            drawStripedGoal(gx, gy, gw, gh);
+
+            // Goleiro (corpo inteiro real com mãos, pernas e pés)
+            drawPlayerGoalkeeper(w, h);
+        }
+
+        function drawPlayerGoalkeeper(w, h) {
+            const s = Math.min(w, h);
+            if (!STATE.useWebcam || !poseData.detected) {
+                const x = mouseData.x * w, y = mouseData.y * h, size = s * 0.11;
+                ctx.save(); ctx.strokeStyle = '#38bdf8'; ctx.fillStyle = '#38bdf8';
+                ctx.lineWidth = Math.max(4, size * 0.08); ctx.lineCap = 'round';
+                ctx.beginPath(); ctx.arc(x, y - size * 0.7, size * 0.18, 0, Math.PI * 2); ctx.fill();
+                ctx.beginPath(); ctx.moveTo(x, y - size * 0.52); ctx.lineTo(x, y + size * 0.1); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(x - size * 0.45, y - size * 0.55); ctx.lineTo(x, y - size * 0.35); ctx.lineTo(x + size * 0.45, y - size * 0.55); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(x - size * 0.25, y + size * 0.55); ctx.lineTo(x, y + size * 0.1); ctx.lineTo(x + size * 0.25, y + size * 0.55); ctx.stroke();
+                ctx.restore();
+                return;
+            }
+
+            const j = poseData.joints, shoulders = midpoint(j.leftShoulder, j.rightShoulder), hips = midpoint(j.leftHip, j.rightHip);
+            ctx.save(); ctx.shadowColor = '#38bdf8'; ctx.shadowBlur = 10;
+            const seg = (a, b, lw) => {
+                if (!a || !a.visible || !b || !b.visible) return;
+                ctx.beginPath(); ctx.moveTo(a.x * w, a.y * h); ctx.lineTo(b.x * w, b.y * h);
+                ctx.lineCap = 'round'; ctx.lineWidth = lw; ctx.strokeStyle = 'rgba(2, 132, 199, 0.95)'; ctx.stroke();
+                ctx.lineWidth = Math.max(3, lw * 0.35); ctx.strokeStyle = '#bae6fd'; ctx.stroke();
+            };
+            seg(j.leftShoulder, j.rightShoulder, s * 0.024); seg(shoulders, hips, s * 0.048); seg(j.leftHip, j.rightHip, s * 0.030);
+            seg(j.leftShoulder, j.leftElbow, s * 0.020); seg(j.leftElbow, j.leftWrist, s * 0.017);
+            seg(j.rightShoulder, j.rightElbow, s * 0.020); seg(j.rightElbow, j.rightWrist, s * 0.017);
+            seg(j.leftHip, j.leftKnee, s * 0.026); seg(j.leftKnee, j.leftAnkle, s * 0.022); seg(j.leftAnkle, j.leftHeel, s * 0.019); seg(j.leftHeel, j.leftFoot, s * 0.022);
+            seg(j.rightHip, j.rightKnee, s * 0.026); seg(j.rightKnee, j.rightAnkle, s * 0.022); seg(j.rightAnkle, j.rightHeel, s * 0.019); seg(j.rightHeel, j.rightFoot, s * 0.022);
+
+            // Destaque nas mãos e pés para o jogador ver exatamente o que ativa os setores
+            for (const hand of [j.leftWrist, j.rightWrist]) {
+                if (!hand || !hand.visible) continue;
+                ctx.beginPath(); ctx.arc(hand.x * w, hand.y * h, Math.max(8, s * 0.015), 0, Math.PI * 2);
+                ctx.fillStyle = '#fbbf24'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+            }
+            for (const foot of [j.leftFoot, j.rightFoot]) {
+                if (!foot || !foot.visible) continue;
+                ctx.beginPath(); ctx.arc(foot.x * w, foot.y * h, Math.max(8, s * 0.015), 0, Math.PI * 2);
+                ctx.fillStyle = '#34d399'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+            }
+
+            if (j.nose && j.nose.visible) {
+                ctx.beginPath(); ctx.arc(j.nose.x * w, j.nose.y * h - s * 0.024, s * 0.025, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(56, 189, 248, 0.75)'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#bae6fd'; ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        function drawStripedGoal(x, y, w, h) {
+            ctx.save(); ctx.lineWidth = 14; ctx.lineCap = 'square';
+            ctx.strokeStyle = '#f8fafc'; ctx.beginPath(); ctx.moveTo(x, y + h); ctx.lineTo(x, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + h); ctx.stroke();
+            ctx.strokeStyle = '#e11d48'; ctx.setLineDash([28, 28]); ctx.beginPath(); ctx.moveTo(x, y + h); ctx.lineTo(x, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + h); ctx.stroke();
+            ctx.restore();
+        }
+
+        function loop(now) {
+            const dt = Math.min(0.05, (now - STATE.lastTime) / 1000);
+            STATE.lastTime = now;
+            update(dt);
+            draw();
+            requestAnimationFrame(loop);
+        }
+
+        openMenu();
+        initWebcamAndPose();
+        requestAnimationFrame(loop);
+    </script>
+</body>
+</html>

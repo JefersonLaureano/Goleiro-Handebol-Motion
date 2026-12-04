@@ -1,0 +1,9 @@
+# Pasta gerada automaticamente para upload no site (não duplicar no Git)
+dist_site/
+
+# Arquivos temporários de sistema / editor
+Thumbs.db
+desktop.ini
+.DS_Store
+*.log
+.vscode/

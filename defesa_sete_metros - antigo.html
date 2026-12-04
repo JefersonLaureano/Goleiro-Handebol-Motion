@@ -1,0 +1,2028 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Defesa Sete Metros - Handebol Trainee</title>
+    <!-- Tailwind CSS para UI rápida e responsiva -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- MediaPipe Holistic (Corpo + Mãos) e Drawing Utils via CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/holistic/holistic.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="ranking_system.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800;900&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            overflow: hidden;
+            background-color: #0f172a;
+            color: white;
+            user-select: none;
+        }
+        canvas#gameCanvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+        /* Animação de feedback central (GOL / DEFENDEU) */
+        @keyframes popIn {
+            0% { transform: translate(-50%, -50%) scale(0.5); opacity: 0; }
+            60% { transform: translate(-50%, -50%) scale(1.1); opacity: 1; }
+            100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+        }
+        .animate-pop {
+            animation: popIn 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+    </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden">
+
+    <!-- Canvas Principal do Jogo -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- HUD Superior Compacto (Fora da área do gol) -->
+    <div id="topHud" class="absolute top-0 left-0 right-0 px-3 py-2 sm:px-4 sm:py-2.5 flex justify-between items-center pointer-events-none gap-2 z-10">
+        <!-- Placar + Pontos + Lance/Tempo -->
+        <div class="bg-slate-900/85 backdrop-blur-md border border-slate-700/80 rounded-2xl px-3 py-1.5 shadow-xl flex items-center gap-3 pointer-events-auto">
+            <div id="matchProgressBox" class="text-center">
+                <div id="matchProgressLabel" class="text-[10px] uppercase tracking-wider text-purple-300 font-bold">Lance</div>
+                <div id="matchProgressValue" class="text-lg sm:text-xl font-black text-white leading-none mt-0.5">1/10</div>
+            </div>
+            <div id="matchProgressDivider" class="h-6 w-px bg-slate-700"></div>
+            <div class="text-center">
+                <div id="stat1Label" class="text-[10px] uppercase tracking-wider text-emerald-400 font-bold">Gols</div>
+                <div id="stat1Value" class="text-lg sm:text-xl font-black text-white leading-none mt-0.5">0</div>
+            </div>
+            <div class="h-6 w-px bg-slate-700"></div>
+            <div class="text-center">
+                <div id="stat2Label" class="text-[10px] uppercase tracking-wider text-sky-400 font-bold">Defesas</div>
+                <div id="stat2Value" class="text-lg sm:text-xl font-black text-white leading-none mt-0.5">0</div>
+            </div>
+            <div class="h-6 w-px bg-slate-700"></div>
+            <div class="text-center">
+                <div id="stat3Label" class="text-[10px] uppercase tracking-wider text-rose-400 font-bold">Máquina</div>
+                <div id="stat3Value" class="text-lg sm:text-xl font-black text-white leading-none mt-0.5">0</div>
+            </div>
+            <div class="h-6 w-px bg-slate-700"></div>
+            <div class="text-center">
+                <div class="text-[10px] uppercase tracking-wider text-amber-400 font-bold">Pontos</div>
+                <div id="scorePoints" class="text-lg sm:text-xl font-black text-amber-300 leading-none mt-0.5">0</div>
+            </div>
+        </div>
+
+        <!-- Indicador de Turno Atual (Compacto no topo) -->
+        <div id="turnBadge" class="bg-amber-500 text-slate-950 font-black uppercase tracking-wide px-4 py-1.5 rounded-xl shadow-xl text-xs sm:text-sm flex items-center gap-1.5 transition-colors duration-300 pointer-events-none">
+            <span id="turnIcon">🤾</span>
+            <span id="turnText">Configure a partida</span>
+        </div>
+
+        <!-- Controles -->
+        <div class="flex items-center gap-1.5 pointer-events-auto">
+            <a href="index.html" class="bg-slate-800/90 hover:bg-slate-700 border border-slate-600 text-white text-xs font-semibold px-2.5 py-2 rounded-xl shadow-lg transition">
+                ← Central
+            </a>
+            <button id="toggleInputBtn" class="bg-slate-800/90 hover:bg-slate-700 border border-slate-600 text-xs font-semibold px-2.5 py-2 rounded-xl shadow-lg transition cursor-pointer">
+                📷 <span id="inputModeLabel" class="text-emerald-400">Webcam</span>
+            </button>
+            <button id="openMenuBtn" class="bg-slate-800/90 hover:bg-slate-700 border border-slate-600 text-white text-xs font-semibold px-2.5 py-2 rounded-xl shadow-lg transition cursor-pointer">
+                ⚙️ Menu
+            </button>
+            <button id="resetBtn" class="bg-rose-600/90 hover:bg-rose-500 text-white text-xs font-semibold px-2.5 py-2 rounded-xl shadow-lg transition cursor-pointer">
+                Reiniciar
+            </button>
+        </div>
+    </div>
+
+    <!-- Menu Inicial / Configuração da Partida -->
+    <div id="startMenuOverlay" class="fixed inset-0 z-30 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="w-full max-w-xl bg-slate-900 border border-slate-700/80 rounded-3xl p-6 sm:p-8 shadow-2xl">
+            <div class="flex items-center justify-between gap-3 mb-5">
+                <div>
+                    <div class="text-xs font-bold uppercase tracking-wider text-sky-400">Tiro de 7 Metros • Apenas Goleiro</div>
+                    <h1 class="text-2xl sm:text-3xl font-black tracking-tight text-white">🧤 Defesa Sete Metros</h1>
+                    <p class="text-xs sm:text-sm text-slate-400 mt-0.5">Configure a dificuldade e o formato antes de ir para o gol</p>
+                </div>
+                <div class="text-right bg-slate-800/80 border border-slate-700 rounded-xl px-3 py-1.5">
+                    <div class="text-[10px] uppercase tracking-wider text-amber-400 font-bold">Recorde do Nível</div>
+                    <div id="menuBestScore" class="text-base sm:text-lg font-black text-white">0 pts</div>
+                    <div id="menuBestSaves" class="text-[11px] font-bold text-sky-400"></div>
+                </div>
+            </div>
+
+            <!-- 1. Nível de Dificuldade -->
+            <div class="mb-4">
+                <div class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">1. Dificuldade (Tempo de Reação)</div>
+                <div class="grid grid-cols-3 gap-2">
+                    <button data-difficulty="easy" class="diff-btn p-2.5 rounded-xl border text-center transition cursor-pointer bg-slate-800/70 border-slate-700 text-slate-300">
+                        <div class="text-xs sm:text-sm font-black">🟢 Fácil</div>
+                        <div class="text-[10px] text-slate-400">Mais tempo p/ reagir</div>
+                    </button>
+                    <button data-difficulty="medium" class="diff-btn p-2.5 rounded-xl border text-center transition cursor-pointer bg-amber-500/20 border-amber-400 text-white">
+                        <div class="text-xs sm:text-sm font-black">🟡 Médio</div>
+                        <div class="text-[10px] text-slate-300">Equilibrado</div>
+                    </button>
+                    <button data-difficulty="hard" class="diff-btn p-2.5 rounded-xl border text-center transition cursor-pointer bg-slate-800/70 border-slate-700 text-slate-300">
+                        <div class="text-xs sm:text-sm font-black">🔴 Difícil</div>
+                        <div class="text-[10px] text-slate-400">Chute rápido</div>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 2. Formato da Competição -->
+            <div class="mb-4">
+                <div class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">2. Formato da Competição</div>
+                <div class="grid grid-cols-4 gap-1.5 mb-2">
+                    <button data-comp-type="rounds" class="comp-type-btn py-2 px-2 rounded-xl border text-xs font-bold transition cursor-pointer bg-sky-500/20 border-sky-400 text-white">
+                        🎯 Lances
+                    </button>
+                    <button data-comp-type="time" class="comp-type-btn py-2 px-2 rounded-xl border text-xs font-bold transition cursor-pointer bg-slate-800/70 border-slate-700 text-slate-300 hover:border-slate-500">
+                        ⏱️ Tempo
+                    </button>
+                    <button data-comp-type="survival" class="comp-type-btn py-2 px-2 rounded-xl border text-xs font-bold transition cursor-pointer bg-slate-800/70 border-slate-700 text-slate-300 hover:border-slate-500">
+                        ❤️ Vidas
+                    </button>
+                    <button data-comp-type="free" class="comp-type-btn py-2 px-2 rounded-xl border text-xs font-bold transition cursor-pointer bg-slate-800/70 border-slate-700 text-slate-300 hover:border-slate-500">
+                        ♾️ Livre
+                    </button>
+                </div>
+                <div id="compValueRow" class="grid grid-cols-4 gap-1.5">
+                    <button data-comp-val="0" class="comp-val-btn py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer bg-slate-800 border-slate-700 text-slate-300">5</button>
+                    <button data-comp-val="1" class="comp-val-btn py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer bg-amber-500 text-slate-950 border-amber-400">10</button>
+                    <button data-comp-val="2" class="comp-val-btn py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer bg-slate-800 border-slate-700 text-slate-300">15</button>
+                    <button data-comp-val="3" class="comp-val-btn py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer bg-slate-800 border-slate-700 text-slate-300">30</button>
+                </div>
+            </div>
+
+            <!-- 3. Tempo de Preparação -->
+            <div class="mb-5">
+                <div class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">3. Tempo para se Posicionar</div>
+                <div class="flex items-center gap-2">
+                    <button data-prep-sec="3" class="prep-btn px-4 py-1.5 rounded-xl text-xs sm:text-sm font-bold border transition cursor-pointer bg-slate-800 border-slate-700 text-slate-300">3s (Rápido)</button>
+                    <button data-prep-sec="5" class="prep-btn px-4 py-1.5 rounded-xl text-xs sm:text-sm font-bold border transition cursor-pointer bg-emerald-500/20 border-emerald-400 text-white">5s (Recomendado)</button>
+                    <button data-prep-sec="8" class="prep-btn px-4 py-1.5 rounded-xl text-xs sm:text-sm font-bold border transition cursor-pointer bg-slate-800 border-slate-700 text-slate-300">8s (Com calma)</button>
+                </div>
+            </div>
+
+            <div class="flex gap-2.5">
+                <a href="index.html" class="px-3.5 py-3.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-sm transition">
+                    ← Voltar
+                </a>
+                <button id="menuRankBtn" class="px-3.5 py-3.5 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-300 font-bold text-sm transition cursor-pointer">
+                    🏆 Top 5
+                </button>
+                <button id="startMatchBtn" class="flex-1 py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-base sm:text-lg uppercase tracking-wide shadow-xl transition cursor-pointer">
+                    ▶ Iniciar Partida
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Resumo / Fim de Partida -->
+    <div id="gameOverOverlay" class="hidden fixed inset-0 z-30 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="w-full max-w-md bg-slate-900 border border-slate-700/80 rounded-3xl p-6 sm:p-8 shadow-2xl text-center">
+            <div id="gameOverBadge" class="inline-block px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-amber-500/20 text-amber-300 mb-2">
+                Fim de Partida
+            </div>
+            <h2 id="gameOverTitle" class="text-3xl sm:text-4xl font-black text-white">🏆 Vitória!</h2>
+            <p id="gameOverSubtitle" class="text-sm text-slate-300 mt-1 mb-5">Ótimo desempenho em quadra</p>
+
+            <div class="bg-slate-800/80 border border-slate-700 rounded-2xl p-4 mb-5">
+                <div class="text-xs uppercase tracking-wider text-amber-400 font-bold">Pontuação Final</div>
+                <div id="finalPoints" class="text-4xl font-black text-amber-300 mt-1">0 pts</div>
+                <div id="newRecordBadge" class="hidden mt-1.5 text-xs font-black text-emerald-400">🔥 NOVO RECORDE PESSOAL!</div>
+            </div>
+
+            <div id="finalStatsGrid" class="grid grid-cols-3 gap-2 mb-6 text-center">
+                <div class="bg-slate-800/60 rounded-xl p-2.5">
+                    <div id="finalStat1Label" class="text-[10px] uppercase text-slate-400 font-bold">Gols</div>
+                    <div id="finalStat1Val" class="text-xl font-black text-white">0</div>
+                </div>
+                <div class="bg-slate-800/60 rounded-xl p-2.5">
+                    <div id="finalStat2Label" class="text-[10px] uppercase text-slate-400 font-bold">Defesas</div>
+                    <div id="finalStat2Val" class="text-xl font-black text-white">0</div>
+                </div>
+                <div class="bg-slate-800/60 rounded-xl p-2.5">
+                    <div id="finalStat3Label" class="text-[10px] uppercase text-slate-400 font-bold">Recorde</div>
+                    <div id="finalStat3Val" class="text-xl font-black text-amber-300">0</div>
+                </div>
+            </div>
+
+            <div class="flex gap-2">
+                <button id="playAgainBtn" class="flex-1 py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs sm:text-sm uppercase tracking-wide transition cursor-pointer">
+                    🔄 Jogar
+                </button>
+                <button id="overRankBtn" class="px-4 py-3 rounded-2xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-300 font-black text-xs sm:text-sm uppercase transition cursor-pointer">
+                    🏆 Top 5
+                </button>
+                <button id="backToMenuBtn" class="flex-1 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-bold text-xs sm:text-sm uppercase tracking-wide transition cursor-pointer">
+                    ⚙️ Menu
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Instrução Dinâmica (Mostrada apenas na contagem regressiva) -->
+    <div id="instructionBox" class="hidden absolute bottom-3 left-3 max-w-xs sm:max-w-sm bg-slate-900/85 backdrop-blur-md border border-slate-700/70 rounded-xl p-2.5 text-xs text-slate-200 pointer-events-none shadow-lg z-10">
+        <div class="font-bold text-amber-400 mb-0.5" id="instructionTitle">Como Jogar:</div>
+        <div id="instructionDesc">Posicione-se diante da câmera.</div>
+    </div>
+
+    <!-- Feedback Central (GOL / DEFENDEU / PREPARAR) -->
+    <div id="feedbackOverlay" class="hidden absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-20 pointer-events-none text-center">
+        <div id="feedbackText" class="text-5xl sm:text-7xl font-black italic tracking-tight drop-shadow-[0_6px_20px_rgba(0,0,0,0.85)]">
+            GOL!
+        </div>
+        <div id="feedbackSub" class="text-sm sm:text-lg font-bold bg-slate-950/80 px-4 py-1.5 rounded-full mt-2 inline-block text-slate-200">
+            Trocando de lado...
+        </div>
+    </div>
+
+    <!-- Câmera e Informações de Captura (Canto inferior direito, fora do gol) -->
+    <div id="pipContainer" class="absolute bottom-2 right-2 w-36 h-24 sm:w-44 sm:h-28 bg-slate-950 border-2 border-slate-700 rounded-2xl overflow-hidden shadow-2xl z-10">
+        <video id="webcamVideo" class="hidden" playsinline autoplay muted></video>
+        <canvas id="pipCanvas" class="w-full h-full object-cover transform -scale-x-100"></canvas>
+        <div id="camStatusBadge" class="absolute top-1 left-1 bg-slate-900/85 text-[9px] font-semibold px-1.5 py-0.5 rounded text-amber-300">
+            Iniciando câmera...
+        </div>
+        <div id="handStateBadge" class="absolute bottom-1 left-1 right-1 text-center text-[9px] font-black px-1.5 py-0.5 rounded bg-slate-900/85 text-slate-300 truncate">
+            AGUARDANDO
+        </div>
+    </div>
+
+    <script>
+        /**
+         * HANDEBOL 9 METROS - PROTÓTIPO WEBCAM (HTML5 + MEDIAPIPE POSE)
+         * Arquitetura em máquina de estados:
+         * - ATTACK_READY: Jogador nos 9m pronto para arremessar.
+         * - ATTACK_BALL_FLYING: Bola em direção ao gol (contra goleiro IA).
+         * - DEFENSE_READY: Jogador no gol, atacante IA preparando o arremesso.
+         * - DEFENSE_BALL_FLYING: Bola vindo em direção ao gol, jogador defende com as mãos/corpo.
+         * - TURN_RESULT: Exibe GOL ou DEFENDEU e alterna o turno.
+         */
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const pipCanvas = document.getElementById('pipCanvas');
+        const pipCtx = pipCanvas.getContext('2d');
+        const videoElement = document.getElementById('webcamVideo');
+
+        // Elementos de UI
+        const stat1Label = document.getElementById('stat1Label');
+        const stat1Value = document.getElementById('stat1Value');
+        const stat2Label = document.getElementById('stat2Label');
+        const stat2Value = document.getElementById('stat2Value');
+        const stat3Label = document.getElementById('stat3Label');
+        const stat3Value = document.getElementById('stat3Value');
+        const scorePointsEl = document.getElementById('scorePoints');
+        const matchProgressDivider = document.getElementById('matchProgressDivider');
+        const matchProgressBox = document.getElementById('matchProgressBox');
+        const matchProgressLabel = document.getElementById('matchProgressLabel');
+        const matchProgressValue = document.getElementById('matchProgressValue');
+        const instructionBox = document.getElementById('instructionBox');
+        const turnBadge = document.getElementById('turnBadge');
+        const turnIcon = document.getElementById('turnIcon');
+        const turnText = document.getElementById('turnText');
+        const instructionTitle = document.getElementById('instructionTitle');
+        const instructionDesc = document.getElementById('instructionDesc');
+        const handStateBadge = document.getElementById('handStateBadge');
+        const feedbackOverlay = document.getElementById('feedbackOverlay');
+        const feedbackText = document.getElementById('feedbackText');
+        const feedbackSub = document.getElementById('feedbackSub');
+        const camStatusBadge = document.getElementById('camStatusBadge');
+        const toggleInputBtn = document.getElementById('toggleInputBtn');
+        const inputModeLabel = document.getElementById('inputModeLabel');
+        const openMenuBtn = document.getElementById('openMenuBtn');
+        const resetBtn = document.getElementById('resetBtn');
+
+        // Elementos do Menu Inicial e Fim de Partida
+        const startMenuOverlay = document.getElementById('startMenuOverlay');
+        const menuBestScoreEl = document.getElementById('menuBestScore');
+        const menuBestSavesEl = document.getElementById('menuBestSaves');
+        const menuModeButtons = document.querySelectorAll('.menu-mode-btn');
+        const diffButtons = document.querySelectorAll('.diff-btn');
+        const compTypeButtons = document.querySelectorAll('.comp-type-btn');
+        const compValueRow = document.getElementById('compValueRow');
+        const compValueLabel = document.getElementById('compValueLabel');
+        const compValButtons = document.querySelectorAll('.comp-val-btn');
+        const prepButtons = document.querySelectorAll('.prep-btn');
+        const startMatchBtn = document.getElementById('startMatchBtn');
+
+        const gameOverOverlay = document.getElementById('gameOverOverlay');
+        const gameOverBadge = document.getElementById('gameOverBadge');
+        const gameOverTitle = document.getElementById('gameOverTitle');
+        const gameOverSubtitle = document.getElementById('gameOverSubtitle');
+        const finalPointsEl = document.getElementById('finalPoints');
+        const newRecordBadge = document.getElementById('newRecordBadge');
+        const finalStat1Label = document.getElementById('finalStat1Label');
+        const finalStat1Val = document.getElementById('finalStat1Val');
+        const finalStat2Label = document.getElementById('finalStat2Label');
+        const finalStat2Val = document.getElementById('finalStat2Val');
+        const finalStat3Label = document.getElementById('finalStat3Label');
+        const finalStat3Val = document.getElementById('finalStat3Val');
+        const playAgainBtn = document.getElementById('playAgainBtn');
+        const backToMenuBtn = document.getElementById('backToMenuBtn');
+
+        const COMP_OPTIONS = {
+            rounds: [5, 10, 15, 30],
+            time: [30, 60, 90, 120],
+            survival: [1, 3, 5, 10]
+        };
+
+        const DIFFICULTY_CONFIG = {
+            easy: { label: 'Fácil', windupTime: 1.10, defenseBallDuration: 0.95, gkSpeed: 0.26 },
+            medium: { label: 'Médio', windupTime: 0.85, defenseBallDuration: 0.72, gkSpeed: 0.40 },
+            hard: { label: 'Difícil', windupTime: 0.62, defenseBallDuration: 0.50, gkSpeed: 0.55 }
+        };
+
+        // Estado Global do Jogo
+        const STATE = {
+            gameMode: 'goalkeeper', // Exclusivo Defesa Sete Metros
+            difficulty: 'medium',   // 'easy' | 'medium' | 'hard'
+            mode: 'MENU',           // MENU, COUNTDOWN, DEFENSE_READY, DEFENSE_BALL_FLYING, TURN_RESULT, GAME_OVER
+            currentView: 'DEFENSE',
+            nextTurn: 'DEFENSE',
+            competitionType: 'rounds', // 'rounds' | 'time' | 'survival' | 'free'
+            competitionValIdx: 1,  // índice em COMP_OPTIONS
+            prepSeconds: 5,
+            maxLives: 5,
+            lives: 5,
+            goals: 0,
+            saves: 0,
+            aiGoals: 0,
+            shots: 0,
+            points: 0,
+            streak: 0,
+            bestStreak: 0,
+            roundsPlayed: 0,
+            maxRounds: 10,
+            timeRemaining: 0,
+            countdownTimer: 0,
+            useWebcam: true,
+            webcamReady: false,
+            lastTime: performance.now(),
+            stateTimer: 0
+        };
+
+        const POSE_JOINTS = {
+            nose: 0,
+            leftShoulder: 11,
+            rightShoulder: 12,
+            leftElbow: 13,
+            rightElbow: 14,
+            leftWrist: 15,
+            rightWrist: 16,
+            leftHip: 23,
+            rightHip: 24,
+            leftKnee: 25,
+            rightKnee: 26,
+            leftAnkle: 27,
+            rightAnkle: 28,
+            leftHeel: 29,
+            rightHeel: 30,
+            leftFoot: 31,
+            rightFoot: 32
+        };
+
+        // Dados do Jogador Rastreado (Normalizados 0.0 a 1.0, já espelhados horizontalmente)
+        const poseData = {
+            detected: false,
+            joints: {},
+            handDetected: false,
+            handClosed: false,
+            wasHandClosed: false,
+            activeHandSide: 'right',
+            lastClosedTime: 0,
+            handCenter: { x: 0.5, y: 0.7 },
+            handHistory: [],
+            wristHistory: [],
+            throwCooldown: 0
+        };
+
+        // Posição e Estado do Mouse (Fallback)
+        const mouseData = {
+            x: 0.5,
+            y: 0.7,
+            isDown: false,
+            history: []
+        };
+
+        // Entidades do Jogo (Coordenadas normalizadas na área do gol/quadra)
+        const aiGoalkeeper = {
+            x: 0.5, // 0.35 a 0.65 (dentro do gol)
+            y: 0.52,
+            dir: 1,
+            speed: 0.45
+        };
+
+        const aiAttacker = {
+            x: 0.5,
+            y: 0.56,
+            windupProgress: 0 // 0 a 1 até disparar
+        };
+
+        const ball = {
+            x: 0.5,
+            y: 0.8,
+            z: 0, // 0 = perto da câmera, 1 = no fundo (gol ou linha de 9m)
+            startX: 0.5,
+            startY: 0.8,
+            targetX: 0.5,
+            targetY: 0.5,
+            active: false,
+            progress: 0,
+            duration: 0.75, // segundos até chegar no alvo
+            impact: null // { x, y, type: 'goal' | 'save' | 'miss', timer: 0 }
+        };
+
+        // Redimensionamento Responsivo do Canvas
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            pipCanvas.width = 320;
+            pipCanvas.height = 240;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // =====================================================================
+        // 1. CONFIGURAÇÃO DA WEBCAM E MEDIAPIPE HOLISTIC (CORPO + MÃOS)
+        // =====================================================================
+        let holistic = null;
+
+        async function initWebcamAndPose() {
+            if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                STATE.useWebcam = false;
+                STATE.webcamReady = false;
+                inputModeLabel.textContent = 'Mouse (Sem Câmera)';
+                inputModeLabel.className = 'text-amber-400';
+                camStatusBadge.textContent = 'Webcam exige HTTPS/localhost';
+                camStatusBadge.title = 'Abra o jogo em https:// ou em http://localhost (ou http://127.0.0.1).';
+                camStatusBadge.className = 'absolute top-1.5 left-1.5 bg-slate-900/85 text-[10px] font-semibold px-2 py-0.5 rounded-md text-rose-400';
+                return;
+            }
+
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
+                    audio: false
+                });
+                videoElement.srcObject = stream;
+                await videoElement.play();
+
+                camStatusBadge.textContent = 'Carregando IA...';
+
+                holistic = new Holistic({
+                    locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/holistic/${file}`
+                });
+
+                holistic.setOptions({
+                    modelComplexity: 0, // 0 = mais rápido para tempo real
+                    smoothLandmarks: true,
+                    enableSegmentation: false,
+                    refineFaceLandmarks: false,
+                    minDetectionConfidence: 0.5,
+                    minTrackingConfidence: 0.5
+                });
+
+                holistic.onResults(onHolisticResults);
+
+                STATE.webcamReady = true;
+                camStatusBadge.textContent = '🟢 IA Ativa';
+                camStatusBadge.className = 'absolute top-1.5 left-1.5 bg-slate-900/85 text-[10px] font-semibold px-2 py-0.5 rounded-md text-emerald-400';
+
+                // Loop de envio de frames para o MediaPipe
+                async function processVideoFrame() {
+                    if (STATE.useWebcam && videoElement.readyState >= 2) {
+                        await holistic.send({ image: videoElement });
+                    }
+                    requestAnimationFrame(processVideoFrame);
+                }
+                processVideoFrame();
+
+            } catch (err) {
+                console.warn('Webcam indisponível ou negada:', err);
+                STATE.useWebcam = false;
+                STATE.webcamReady = false;
+                inputModeLabel.textContent = 'Mouse (Sem Câmera)';
+                inputModeLabel.className = 'text-amber-400';
+                camStatusBadge.textContent = '🔴 Webcam indisponível';
+                camStatusBadge.title = err instanceof Error ? err.message : String(err);
+                camStatusBadge.className = 'absolute top-1.5 left-1.5 bg-slate-900/85 text-[10px] font-semibold px-2 py-0.5 rounded-md text-rose-400';
+            }
+        }
+
+        function isHandClosedCheck(handLandmarks) {
+            // Calcula a distância média das pontas dos dedos (8, 12, 16, 20) até a base da palma (0)
+            const wrist = handLandmarks[0];
+            const tips = [8, 12, 16, 20];
+            let totalDist = 0;
+            for (const idx of tips) {
+                const tip = handLandmarks[idx];
+                totalDist += Math.hypot(tip.x - wrist.x, tip.y - wrist.y);
+            }
+            const avgDist = totalDist / tips.length;
+
+            // Referência de escala da mão: distância do pulso (0) até a base do dedo médio (9)
+            const middleBase = handLandmarks[9];
+            const palmScale = Math.hypot(middleBase.x - wrist.x, middleBase.y - wrist.y) || 0.1;
+
+            // Se a razão for menor que 1.35, os dedos estão dobrados (mão fechada)
+            return (avgDist / palmScale) < 1.35;
+        }
+
+        function onHolisticResults(results) {
+            // Desenha o vídeo no PiP
+            pipCtx.save();
+            pipCtx.clearRect(0, 0, pipCanvas.width, pipCanvas.height);
+            pipCtx.drawImage(results.image, 0, 0, pipCanvas.width, pipCanvas.height);
+
+            // 1) Rastreamento do Corpo (Pose)
+            if (results.poseLandmarks) {
+                const wasPoseDetected = poseData.detected;
+                poseData.detected = true;
+                const lm = results.poseLandmarks;
+
+                drawConnectors(pipCtx, lm, POSE_CONNECTIONS, { color: '#38bdf8', lineWidth: 2 });
+                drawLandmarks(pipCtx, lm, { color: '#f59e0b', lineWidth: 1, radius: 3 });
+                updatePoseJoints(lm, wasPoseDetected);
+            } else {
+                poseData.detected = false;
+            }
+
+            // 2) Rastreamento da Mão (prioriza mão direita; aceita esquerda se direita não estiver visível)
+            const usingRight = Boolean(results.rightHandLandmarks);
+            const activeHandLm = results.rightHandLandmarks || results.leftHandLandmarks;
+            const nowMs = performance.now();
+
+            if (poseData.detected) {
+                const wristName = poseData.activeHandSide === 'left' ? 'leftWrist' : 'rightWrist';
+                const wrist = poseData.joints[wristName];
+                if (wrist && wrist.visible) {
+                    poseData.wristHistory.push({ x: wrist.x, y: wrist.y, t: nowMs });
+                    if (poseData.wristHistory.length > 10) poseData.wristHistory.shift();
+                }
+            }
+
+            if (activeHandLm) {
+                const wasHandDetected = poseData.handDetected;
+                poseData.handDetected = true;
+                poseData.activeHandSide = usingRight ? 'right' : 'left';
+                const hLm = activeHandLm;
+
+                drawConnectors(pipCtx, hLm, HAND_CONNECTIONS, { color: '#10b981', lineWidth: 2 });
+                drawLandmarks(pipCtx, hLm, { color: '#ffffff', lineWidth: 1, radius: 2 });
+
+                // Centro da palma (média entre pulso 0 e base do dedo médio 9)
+                const cx = 1 - ((hLm[0].x + hLm[9].x) / 2);
+                const cy = (hLm[0].y + hLm[9].y) / 2;
+                updateTrackedPoint(poseData.handCenter, cx, cy, wasHandDetected, 0.78);
+
+                poseData.handHistory.push({
+                    x: poseData.handCenter.x,
+                    y: poseData.handCenter.y,
+                    t: nowMs
+                });
+                if (poseData.handHistory.length > 10) {
+                    poseData.handHistory.shift();
+                }
+
+                poseData.wasHandClosed = poseData.handClosed;
+                poseData.handClosed = isHandClosedCheck(hLm);
+                if (poseData.handClosed) {
+                    poseData.lastClosedTime = nowMs;
+                }
+
+                // Gatilho principal: estava segurando (mão fechada) e ABRIU a mão no modo Ataque
+                if (STATE.useWebcam && STATE.mode === 'ATTACK_READY' && poseData.throwCooldown <= 0) {
+                    if (poseData.wasHandClosed && !poseData.handClosed) {
+                        const vec = calculateTrajectoryVector(poseData.handHistory);
+                        triggerPlayerThrow(poseData.handCenter.x, poseData.handCenter.y, vec.vx, vec.vy, vec.speed);
+                    }
+                }
+            } else {
+                // Trava anti-borrão: se a mão sumiu por movimento muito rápido logo após estar fechada, usa o pulso
+                if (STATE.useWebcam && STATE.mode === 'ATTACK_READY' && poseData.throwCooldown <= 0) {
+                    const recentlyClosed = (nowMs - poseData.lastClosedTime) <= 220;
+                    const wristVec = calculateTrajectoryVector(poseData.wristHistory);
+                    if (recentlyClosed && wristVec.speed >= 0.75) {
+                        poseData.lastClosedTime = 0;
+                        triggerPlayerThrow(poseData.handCenter.x, poseData.handCenter.y, wristVec.vx, wristVec.vy, wristVec.speed);
+                    }
+                }
+                poseData.handDetected = false;
+                poseData.handClosed = false;
+            }
+
+            pipCtx.restore();
+        }
+
+        function updateTrackedPoint(point, x, y, shouldSmooth, alpha = 0.72) {
+            point.x = shouldSmooth ? point.x + (x - point.x) * alpha : x;
+            point.y = shouldSmooth ? point.y + (y - point.y) * alpha : y;
+        }
+
+        function updatePoseJoints(landmarks, shouldSmooth) {
+            for (const [name, index] of Object.entries(POSE_JOINTS)) {
+                const landmark = landmarks[index];
+                const visibility = landmark && landmark.visibility !== undefined
+                    ? landmark.visibility
+                    : landmark ? 1 : 0;
+                const previous = poseData.joints[name];
+
+                if (!landmark || visibility < 0.35) {
+                    if (previous) previous.visible = false;
+                    continue;
+                }
+
+                const point = previous || { x: 0, y: 0, visible: false };
+                updateTrackedPoint(point, 1 - landmark.x, landmark.y, shouldSmooth && point.visible);
+                point.visible = true;
+                poseData.joints[name] = point;
+            }
+        }
+
+        function calculateTrajectoryVector(history) {
+            const last = history[history.length - 1];
+            if (!last) return { vx: 0, vy: 0, speed: 0 };
+
+            const recentHistory = history.filter(point => last.t - point.t <= 150);
+            if (recentHistory.length < 2) return { vx: 0, vy: 0, speed: 0 };
+
+            const first = recentHistory[0];
+            const dtSec = Math.max(0.016, (last.t - first.t) / 1000);
+            const dx = last.x - first.x;
+            const dy = last.y - first.y;
+            const distance = Math.hypot(dx, dy);
+            if (distance < 0.02) return { vx: 0, vy: 0, speed: 0 };
+
+            return {
+                vx: dx / distance,
+                vy: dy / distance,
+                speed: distance / dtSec
+            };
+        }
+
+        function getShotTarget(hx, hy, vx, vy) {
+            // Na webcam, usa o ombro do braço de arremesso como referência; no mouse, usa o centro da tela
+            const shoulderName = poseData.activeHandSide === 'left' ? 'leftShoulder' : 'rightShoulder';
+            const shoulder = STATE.useWebcam && poseData.detected ? poseData.joints[shoulderName] : null;
+            const anchorX = shoulder && shoulder.visible ? shoulder.x : 0.5;
+            const anchorY = shoulder && shoulder.visible ? shoulder.y : 0.54;
+
+            const relX = Math.max(-1, Math.min(1, (hx - anchorX) / 0.22));
+            const relY = Math.max(-1, Math.min(1, (hy - anchorY) / 0.20));
+
+            // Combina apontamento relativo ao ombro (45%) + direção da chicotada do braço (55%)
+            const targetX = 0.5 + relX * 0.14 + vx * 0.16;
+            const targetY = 0.46 + relY * 0.10 + vy * 0.11;
+
+            return {
+                x: Math.max(0.24, Math.min(0.76, targetX)),
+                y: Math.max(0.28, Math.min(0.64, targetY))
+            };
+        }
+
+        // =====================================================================
+        // 2. CONTROLES DE MOUSE / TOQUE (FALLBACK)
+        // =====================================================================
+        canvas.addEventListener('pointerdown', (e) => {
+            if (!STATE.useWebcam && STATE.mode === 'ATTACK_READY') {
+                canvas.setPointerCapture(e.pointerId);
+                mouseData.isDown = true;
+                mouseData.x = e.clientX / canvas.width;
+                mouseData.y = e.clientY / canvas.height;
+                mouseData.history = [{ x: mouseData.x, y: mouseData.y, t: performance.now() }];
+            }
+        });
+
+        canvas.addEventListener('pointermove', (e) => {
+            mouseData.x = e.clientX / canvas.width;
+            mouseData.y = e.clientY / canvas.height;
+            if (mouseData.isDown) {
+                mouseData.history.push({ x: mouseData.x, y: mouseData.y, t: performance.now() });
+                if (mouseData.history.length > 10) mouseData.history.shift();
+            }
+        });
+
+        canvas.addEventListener('pointerup', (e) => {
+            if (!STATE.useWebcam && STATE.mode === 'ATTACK_READY' && mouseData.isDown) {
+                mouseData.isDown = false;
+                mouseData.x = Math.max(0, Math.min(1, e.clientX / canvas.width));
+                mouseData.y = Math.max(0, Math.min(1, e.clientY / canvas.height));
+                mouseData.history.push({ x: mouseData.x, y: mouseData.y, t: performance.now() });
+                const vec = calculateTrajectoryVector(mouseData.history);
+                triggerPlayerThrow(mouseData.x, mouseData.y, vec.vx, vec.vy, vec.speed);
+            }
+        });
+
+        toggleInputBtn.addEventListener('click', () => {
+            if (!STATE.webcamReady && !STATE.useWebcam) {
+                initWebcamAndPose();
+            }
+            STATE.useWebcam = !STATE.useWebcam;
+            inputModeLabel.textContent = STATE.useWebcam ? 'Webcam' : 'Mouse';
+            inputModeLabel.className = STATE.useWebcam ? 'text-emerald-400' : 'text-amber-400';
+            refreshInstructionText();
+        });
+
+        menuModeButtons.forEach((btn) => {
+            btn.addEventListener('click', () => {
+                STATE.gameMode = btn.dataset.menuMode;
+                updateMenuUI();
+            });
+        });
+
+        diffButtons.forEach((btn) => {
+            btn.addEventListener('click', () => {
+                STATE.difficulty = btn.dataset.difficulty;
+                updateMenuUI();
+            });
+        });
+
+        compTypeButtons.forEach((btn) => {
+            btn.addEventListener('click', () => {
+                STATE.competitionType = btn.dataset.compType;
+                updateMenuUI();
+            });
+        });
+
+        compValButtons.forEach((btn) => {
+            btn.addEventListener('click', () => {
+                STATE.competitionValIdx = Number(btn.dataset.compVal);
+                updateMenuUI();
+            });
+        });
+
+        prepButtons.forEach((btn) => {
+            btn.addEventListener('click', () => {
+                STATE.prepSeconds = Number(btn.dataset.prepSec);
+                updateMenuUI();
+            });
+        });
+
+        startMatchBtn.addEventListener('click', startMatchWithCountdown);
+        playAgainBtn.addEventListener('click', startMatchWithCountdown);
+        openMenuBtn.addEventListener('click', openStartMenu);
+        backToMenuBtn.addEventListener('click', openStartMenu);
+
+        resetBtn.addEventListener('click', () => {
+            startMatchWithCountdown();
+        });
+
+        // =====================================================================
+        // 3. LÓGICA DE MODOS, DIFICULDADE, COMPETIÇÃO, PONTOS E TURNOS
+        // =====================================================================
+        function getBestScoreKey(mode = STATE.gameMode, diff = STATE.difficulty) {
+            return `handebol_best_${mode}_${diff}`;
+        }
+
+        function getBestSavesKey(mode = STATE.gameMode, diff = STATE.difficulty) {
+            return `handebol_best_saves_${mode}_${diff}`;
+        }
+
+        function getBestScore(mode = STATE.gameMode, diff = STATE.difficulty) {
+            try {
+                return Number(localStorage.getItem(getBestScoreKey(mode, diff)) || 0);
+            } catch {
+                return 0;
+            }
+        }
+
+        function getBestSaves(mode = STATE.gameMode, diff = STATE.difficulty) {
+            try {
+                return Number(localStorage.getItem(getBestSavesKey(mode, diff)) || 0);
+            } catch {
+                return 0;
+            }
+        }
+
+        function saveBestRecords(score, saves, mode = STATE.gameMode, diff = STATE.difficulty) {
+            try {
+                if (score > getBestScore(mode, diff)) {
+                    localStorage.setItem(getBestScoreKey(mode, diff), String(score));
+                }
+                if (saves > getBestSaves(mode, diff)) {
+                    localStorage.setItem(getBestSavesKey(mode, diff), String(saves));
+                }
+            } catch {
+                // Ignora erro de storage bloqueado
+            }
+        }
+
+        function openStartMenu() {
+            STATE.mode = 'MENU';
+            ball.active = false;
+            ball.impact = null;
+            instructionBox.classList.add('hidden');
+            feedbackOverlay.classList.add('hidden');
+            gameOverOverlay.classList.add('hidden');
+            startMenuOverlay.classList.remove('hidden');
+            updateMenuUI();
+        }
+
+        function getFormatKey() {
+            if (STATE.competitionType === 'free') return 'free';
+            const v = COMP_OPTIONS[STATE.competitionType][STATE.competitionValIdx];
+            if (STATE.competitionType === 'rounds') return String(v);
+            if (STATE.competitionType === 'time') return `${v}s`;
+            return `surv_${v}`;
+        }
+
+        function getFormatLabel() {
+            if (STATE.competitionType === 'free') return 'Treino Livre';
+            const v = COMP_OPTIONS[STATE.competitionType][STATE.competitionValIdx];
+            if (STATE.competitionType === 'rounds') return `${v} Lances`;
+            if (STATE.competitionType === 'time') return `${v}s`;
+            return v === 1 ? '1 Vida' : `${v} Vidas`;
+        }
+
+        function getSpeedFactor() {
+            return STATE.competitionType === 'survival' ? Math.max(0.60, 1 - Math.floor(STATE.saves / 4) * 0.06) : 1;
+        }
+
+        function getBestScore(d = STATE.difficulty, fmt = getFormatKey()) {
+            return HandebolRanking.getBestScore('sete_metros', d, fmt);
+        }
+
+        function openRankingModal() {
+            HandebolRanking.openModal({
+                gameId: 'sete_metros',
+                gameTitle: '🧤 Defesa Sete Metros',
+                difficulty: STATE.difficulty,
+                formatKey: getFormatKey(),
+                categoryLabel: `${DIFFICULTY_CONFIG[STATE.difficulty].label} • ${getFormatLabel()}`
+            });
+        }
+
+        document.getElementById('menuRankBtn').addEventListener('click', openRankingModal);
+        document.getElementById('overRankBtn').addEventListener('click', openRankingModal);
+
+        function updateMenuUI() {
+            diffButtons.forEach((btn) => {
+                const active = btn.dataset.difficulty === STATE.difficulty;
+                btn.className = active
+                    ? 'diff-btn p-2.5 rounded-xl border text-center transition cursor-pointer bg-amber-500/20 border-amber-400 text-white'
+                    : 'diff-btn p-2.5 rounded-xl border text-center transition cursor-pointer bg-slate-800/70 border-slate-700 text-slate-300 hover:border-slate-500';
+            });
+
+            compTypeButtons.forEach((btn) => {
+                const active = btn.dataset.compType === STATE.competitionType;
+                btn.className = active
+                    ? 'comp-type-btn py-2 px-2 rounded-xl border text-xs font-bold transition cursor-pointer bg-sky-500/20 border-sky-400 text-white'
+                    : 'comp-type-btn py-2 px-2 rounded-xl border text-xs font-bold transition cursor-pointer bg-slate-800/70 border-slate-700 text-slate-300 hover:border-slate-500';
+            });
+
+            if (STATE.competitionType === 'free') {
+                compValueRow.classList.add('hidden');
+            } else {
+                compValueRow.classList.remove('hidden');
+                const opts = COMP_OPTIONS[STATE.competitionType];
+                compValButtons.forEach((btn, idx) => {
+                    const val = opts[idx];
+                    btn.textContent = STATE.competitionType === 'time' ? `${val}s` : (STATE.competitionType === 'survival' ? (val === 1 ? '1 vida' : `${val} vidas`) : `${val}`);
+                    const active = idx === STATE.competitionValIdx;
+                    btn.className = active
+                        ? 'comp-val-btn py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer bg-amber-500 text-slate-950 border-amber-400'
+                        : 'comp-val-btn py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer bg-slate-800 border-slate-700 text-slate-300';
+                });
+            }
+
+            prepButtons.forEach((btn) => {
+                const active = Number(btn.dataset.prepSec) === STATE.prepSeconds;
+                btn.className = active
+                    ? 'prep-btn px-4 py-1.5 rounded-xl text-xs sm:text-sm font-bold border transition cursor-pointer bg-emerald-500/20 border-emerald-400 text-white'
+                    : 'prep-btn px-4 py-1.5 rounded-xl text-xs sm:text-sm font-bold border transition cursor-pointer bg-slate-800 border-slate-700 text-slate-300';
+            });
+
+            menuBestScoreEl.textContent = STATE.competitionType === 'free' ? 'Sem ranking' : `${getBestScore()} pts`;
+            menuBestSavesEl.textContent = getFormatLabel();
+        }
+
+        function updateScoreboard() {
+            if (STATE.gameMode === '7m') {
+                stat1Label.textContent = 'Seus Gols';
+                stat1Label.className = 'text-[11px] uppercase tracking-wider text-emerald-400 font-bold';
+                stat1Value.textContent = String(STATE.goals);
+
+                stat2Label.textContent = 'Defesas';
+                stat2Label.className = 'text-[11px] uppercase tracking-wider text-sky-400 font-bold';
+                stat2Value.textContent = String(STATE.saves);
+
+                stat3Label.textContent = 'Máquina';
+                stat3Label.className = 'text-[11px] uppercase tracking-wider text-rose-400 font-bold';
+                stat3Value.textContent = String(STATE.aiGoals);
+            } else if (STATE.gameMode === 'goalkeeper') {
+                const total = STATE.saves + STATE.aiGoals;
+                const pct = total > 0 ? Math.round((STATE.saves / total) * 100) : 0;
+
+                stat1Label.textContent = 'Defesas';
+                stat1Label.className = 'text-[11px] uppercase tracking-wider text-sky-400 font-bold';
+                stat1Value.textContent = String(STATE.saves);
+
+                stat2Label.textContent = 'Gols Sofridos';
+                stat2Label.className = 'text-[11px] uppercase tracking-wider text-rose-400 font-bold';
+                stat2Value.textContent = String(STATE.aiGoals);
+
+                stat3Label.textContent = 'Aproveit.';
+                stat3Label.className = 'text-[11px] uppercase tracking-wider text-amber-400 font-bold';
+                stat3Value.textContent = `${pct}%`;
+            } else {
+                const pct = STATE.shots > 0 ? Math.round((STATE.goals / STATE.shots) * 100) : 0;
+
+                stat1Label.textContent = 'Gols';
+                stat1Label.className = 'text-[11px] uppercase tracking-wider text-emerald-400 font-bold';
+                stat1Value.textContent = String(STATE.goals);
+
+                stat2Label.textContent = 'Tentativas';
+                stat2Label.className = 'text-[11px] uppercase tracking-wider text-sky-400 font-bold';
+                stat2Value.textContent = String(STATE.shots);
+
+                stat3Label.textContent = 'Aproveit.';
+                stat3Label.className = 'text-[11px] uppercase tracking-wider text-amber-400 font-bold';
+                stat3Value.textContent = `${pct}%`;
+            }
+
+            scorePointsEl.textContent = String(STATE.points);
+
+            if (STATE.competitionType === 'free') {
+                matchProgressDivider.classList.add('hidden');
+                matchProgressBox.classList.add('hidden');
+            } else if (STATE.competitionType === 'survival') {
+                matchProgressDivider.classList.remove('hidden');
+                matchProgressBox.classList.remove('hidden');
+                matchProgressLabel.textContent = 'Vidas';
+                matchProgressValue.textContent = STATE.maxLives <= 5
+                    ? ('❤️'.repeat(Math.max(0, STATE.lives)) + '🖤'.repeat(Math.max(0, STATE.maxLives - STATE.lives)))
+                    : `❤️ ${STATE.lives}/${STATE.maxLives}`;
+                matchProgressValue.className = 'text-sm sm:text-base font-black leading-none mt-0.5';
+            } else if (STATE.competitionType === 'rounds') {
+                matchProgressDivider.classList.remove('hidden');
+                matchProgressBox.classList.remove('hidden');
+                matchProgressLabel.textContent = 'Rodada';
+                const current = Math.min(STATE.roundsPlayed + 1, STATE.maxRounds);
+                matchProgressValue.textContent = `${current}/${STATE.maxRounds}`;
+                matchProgressValue.className = 'text-lg sm:text-xl font-black text-white leading-none mt-0.5';
+            } else {
+                matchProgressDivider.classList.remove('hidden');
+                matchProgressBox.classList.remove('hidden');
+                matchProgressLabel.textContent = 'Tempo';
+                const secs = Math.max(0, Math.ceil(STATE.timeRemaining));
+                matchProgressValue.textContent = `${secs}s`;
+                matchProgressValue.className = secs <= 10
+                    ? 'text-lg sm:text-xl font-black text-rose-400 leading-none mt-0.5'
+                    : 'text-lg sm:text-xl font-black text-white leading-none mt-0.5';
+            }
+        }
+
+        function addMatchPoints(success) {
+            if (success) {
+                const bonus = STATE.streak * 25;
+                STATE.points += 100 + bonus;
+                STATE.streak++;
+                STATE.bestStreak = Math.max(STATE.bestStreak, STATE.streak);
+                return 100 + bonus;
+            }
+            STATE.streak = 0;
+            return 0;
+        }
+
+        function getPlayCounterText() {
+            return STATE.competitionType === 'rounds'
+                ? `Lance ${STATE.roundsPlayed}/${STATE.maxRounds}`
+                : `Lance ${STATE.roundsPlayed}`;
+        }
+
+        function startMatchWithCountdown() {
+            STATE.goals = 0;
+            STATE.saves = 0;
+            STATE.aiGoals = 0;
+            STATE.shots = 0;
+            STATE.points = 0;
+            STATE.streak = 0;
+            STATE.bestStreak = 0;
+            STATE.roundsPlayed = 0;
+            STATE.maxLives = STATE.competitionType === 'survival' ? COMP_OPTIONS.survival[STATE.competitionValIdx] : 5;
+            STATE.lives = STATE.maxLives;
+            STATE.maxRounds = STATE.competitionType === 'rounds' ? COMP_OPTIONS.rounds[STATE.competitionValIdx] : 0;
+            STATE.timeRemaining = STATE.competitionType === 'time' ? COMP_OPTIONS.time[STATE.competitionValIdx] : 0;
+            STATE.countdownTimer = STATE.prepSeconds;
+            STATE.currentView = 'DEFENSE';
+            aiGoalkeeper.speed = DIFFICULTY_CONFIG[STATE.difficulty].gkSpeed;
+            mouseData.isDown = false;
+            ball.active = false;
+            ball.impact = null;
+
+            startMenuOverlay.classList.add('hidden');
+            gameOverOverlay.classList.add('hidden');
+            updateScoreboard();
+
+            STATE.mode = 'COUNTDOWN';
+            instructionTitle.textContent = STATE.gameMode === 'goalkeeper'
+                ? 'Como Defender:'
+                : 'Como Arremessar:';
+            instructionDesc.textContent = STATE.gameMode === 'goalkeeper'
+                ? 'Afaste-se da câmera para aparecer da cabeça aos pés e defender com o corpo todo.'
+                : 'Feche a mão para pegar a bola, mire no canto desejado e abra para arremessar.';
+            instructionBox.classList.remove('hidden');
+
+            turnBadge.className = 'bg-emerald-500 text-slate-950 font-black uppercase tracking-wide px-4 py-1.5 rounded-xl shadow-xl text-xs sm:text-sm flex items-center gap-1.5 transition-colors duration-300 pointer-events-none';
+            turnIcon.textContent = '⏱️';
+            turnText.textContent = `Posicione-se! (${DIFFICULTY_CONFIG[STATE.difficulty].label})`;
+            updateCountdownOverlay();
+        }
+
+        function updateCountdownOverlay() {
+            const secs = Math.max(1, Math.ceil(STATE.countdownTimer));
+            feedbackText.textContent = String(secs);
+            feedbackText.className = 'text-6xl sm:text-8xl font-black italic tracking-tight drop-shadow-[0_6px_20px_rgba(0,0,0,0.85)] text-amber-400';
+            feedbackSub.textContent = STATE.gameMode === 'goalkeeper'
+                ? 'Afaste-se da câmera e prepare-se para defender!'
+                : 'Posicione-se e prepare o braço para o arremesso!';
+            feedbackOverlay.classList.remove('hidden');
+        }
+
+        function finishMatch() {
+            STATE.mode = 'GAME_OVER';
+            ball.active = false;
+            instructionBox.classList.add('hidden');
+            feedbackOverlay.classList.add('hidden');
+
+            const prevBest = getBestScore();
+            const isNewRecord = STATE.competitionType !== 'free' && STATE.points > prevBest && STATE.points > 0;
+            const diffLabel = DIFFICULTY_CONFIG[STATE.difficulty].label;
+            const total = STATE.saves + STATE.aiGoals;
+            const pct = total > 0 ? Math.round((STATE.saves / total) * 100) : 0;
+
+            const renderOver = () => {
+                const best = Math.max(getBestScore(), STATE.points);
+                gameOverBadge.textContent = `Defesa 7m • ${diffLabel} • ${getFormatLabel()}`;
+                gameOverTitle.textContent = pct >= 60 ? '🧤 Paredão!' : '🏁 Fim de Treino!';
+                gameOverSubtitle.textContent = `${pct}% de defesas • ${STATE.aiGoals} gols sofridos`;
+                finalStat1Label.textContent = 'Defesas';
+                finalStat1Val.textContent = String(STATE.saves);
+                finalStat2Label.textContent = 'Gols Sofridos';
+                finalStat2Val.textContent = String(STATE.aiGoals);
+                finalPointsEl.textContent = `${STATE.points} pts`;
+                finalStat3Label.textContent = `Recorde`;
+                finalStat3Val.textContent = STATE.competitionType === 'free' ? '-' : `${best} pts`;
+                newRecordBadge.classList.toggle('hidden', !isNewRecord);
+                gameOverOverlay.classList.remove('hidden');
+            };
+
+            HandebolRanking.checkAndPrompt({
+                gameId: 'sete_metros',
+                gameTitle: '🧤 Defesa Sete Metros',
+                difficulty: STATE.difficulty,
+                formatKey: getFormatKey(),
+                categoryLabel: `${diffLabel} • ${getFormatLabel()}`,
+                score: STATE.points,
+                extra: `${STATE.saves} def.`
+            }, renderOver);
+        }
+
+        function refreshInstructionText() {
+            if (STATE.mode === 'ATTACK_READY' || STATE.mode === 'ATTACK_BALL_FLYING') {
+                instructionTitle.textContent = STATE.gameMode === '7m'
+                    ? '7 Metros — Ataque:'
+                    : 'Apenas Arremesso (9m):';
+                instructionDesc.textContent = STATE.useWebcam
+                    ? 'Feche a mão para segurar a bola, mire no canto desejado e abra a mão para arremessar.'
+                    : 'Clique e segure para pegar a bola, mire no canto desejado e solte para arremessar.';
+            } else if (STATE.mode === 'DEFENSE_READY' || STATE.mode === 'DEFENSE_BALL_FLYING') {
+                instructionTitle.textContent = STATE.gameMode === '7m'
+                    ? '7 Metros — Defesa:'
+                    : 'Apenas Goleiro:';
+                instructionDesc.textContent = STATE.useWebcam
+                    ? 'Afaste-se para aparecer da cabeça aos pés. Cabeça, tronco, braços, mãos, pernas e pés defendem.'
+                    : 'Mova o mouse para posicionar o goleiro e bloquear o chute com o corpo todo.';
+            }
+        }
+
+        function setCaptureBadge(text, colorClasses) {
+            handStateBadge.textContent = text;
+            handStateBadge.className = `absolute bottom-1 left-1 right-1 text-center text-[9px] font-black px-1.5 py-0.5 rounded truncate ${colorClasses}`;
+        }
+
+        function startAttackTurn() {
+            STATE.mode = 'ATTACK_READY';
+            STATE.currentView = 'ATTACK';
+            STATE.nextTurn = STATE.gameMode === '7m' ? 'DEFENSE' : 'ATTACK';
+            poseData.throwCooldown = 0.25;
+            ball.active = false;
+            ball.impact = null;
+            instructionBox.classList.add('hidden');
+
+            turnBadge.className = 'bg-amber-500 text-slate-950 font-black uppercase tracking-wide px-4 py-1.5 rounded-xl shadow-xl text-xs sm:text-sm flex items-center gap-1.5 transition-colors duration-300 pointer-events-none';
+            turnIcon.textContent = '🤾';
+            turnText.textContent = STATE.gameMode === '7m'
+                ? 'ARREMESSAR (7m)'
+                : 'ARREMESSO (9m)';
+            refreshInstructionText();
+        }
+
+        function startDefenseTurn() {
+            STATE.mode = 'DEFENSE_READY';
+            STATE.currentView = 'DEFENSE';
+            STATE.nextTurn = STATE.gameMode === '7m' ? 'ATTACK' : 'DEFENSE';
+            aiAttacker.windupProgress = 0;
+            ball.active = false;
+            ball.impact = null;
+            instructionBox.classList.add('hidden');
+
+            turnBadge.className = 'bg-sky-500 text-slate-950 font-black uppercase tracking-wide px-4 py-1.5 rounded-xl shadow-xl text-xs sm:text-sm flex items-center gap-1.5 transition-colors duration-300 pointer-events-none';
+            turnIcon.textContent = '🧤';
+            turnText.textContent = `DEFESA 7m (${DIFFICULTY_CONFIG[STATE.difficulty].label})`;
+            refreshInstructionText();
+            handStateBadge.textContent = 'MODO GOLEIRO';
+            handStateBadge.className = 'absolute bottom-1 left-1 right-1 text-center text-[9px] font-black px-1.5 py-0.5 rounded bg-sky-900/90 text-sky-300 truncate';
+        }
+
+        function triggerPlayerThrow(releaseX, releaseY, vx, vy, speed = 0) {
+            STATE.mode = 'ATTACK_BALL_FLYING';
+            ball.active = true;
+            ball.progress = 0;
+
+            ball.startX = releaseX;
+            ball.startY = releaseY;
+            const baseDuration = STATE.gameMode === '7m' ? 0.42 : 0.48;
+            const speedBonus = Math.min(0.16, speed * 0.06);
+            ball.duration = Math.max(0.26, baseDuration - speedBonus);
+
+            const target = getShotTarget(releaseX, releaseY, vx, vy);
+            ball.targetX = target.x;
+            ball.targetY = target.y;
+
+            setCaptureBadge('SOLTOU! (Mão Aberta)', 'bg-emerald-900/90 text-emerald-300');
+        }
+
+        function triggerAIShot() {
+            STATE.mode = 'DEFENSE_BALL_FLYING';
+            ball.active = true;
+            ball.progress = 0;
+            ball.duration = DIFFICULTY_CONFIG[STATE.difficulty].defenseBallDuration * getSpeedFactor();
+            ball.startX = aiAttacker.x;
+            ball.startY = aiAttacker.y;
+
+            // A IA alterna dentro da área visível do gol (longe do HUD e da câmera)
+            ball.targetX = 0.18 + Math.random() * 0.64;
+            ball.targetY = 0.19 + Math.random() * 0.54;
+        }
+
+        function showTurnResult(title, subtitle, colorClass) {
+            STATE.mode = 'TURN_RESULT';
+            STATE.stateTimer = 0.75; // Resposta rápida entre jogadas
+
+            feedbackText.textContent = title;
+            feedbackText.className = `text-5xl sm:text-7xl font-black italic tracking-tight drop-shadow-[0_6px_20px_rgba(0,0,0,0.85)] ${colorClass}`;
+            feedbackSub.textContent = subtitle;
+            feedbackOverlay.classList.remove('hidden');
+            feedbackOverlay.classList.remove('animate-pop');
+            void feedbackOverlay.offsetWidth; // Reinicia animação CSS
+            feedbackOverlay.classList.add('animate-pop');
+        }
+
+        // =====================================================================
+        // 4. LOOP PRINCIPAL (UPDATE + RENDER)
+        // =====================================================================
+        function update(dt) {
+            if (poseData.throwCooldown > 0) poseData.throwCooldown -= dt;
+            if (ball.impact) ball.impact.timer += dt;
+
+            if (STATE.mode === 'MENU' || STATE.mode === 'GAME_OVER') {
+                return;
+            }
+
+            if (STATE.mode === 'COUNTDOWN') {
+                STATE.countdownTimer -= dt;
+                if (STATE.countdownTimer <= 0) {
+                    feedbackOverlay.classList.add('hidden');
+                    startDefenseTurn();
+                } else {
+                    updateCountdownOverlay();
+                }
+                return;
+            }
+
+            // Cronômetro regressivo quando a competição é por tempo
+            if (STATE.competitionType === 'time') {
+                const prevCeil = Math.ceil(STATE.timeRemaining);
+                STATE.timeRemaining -= dt;
+                if (Math.ceil(STATE.timeRemaining) !== prevCeil) {
+                    updateScoreboard();
+                }
+                if (STATE.timeRemaining <= 0) {
+                    STATE.timeRemaining = 0;
+                    updateScoreboard();
+                    finishMatch();
+                    return;
+                }
+            }
+
+            // Atualiza badge de captura no canto da câmera
+            if (STATE.mode === 'ATTACK_READY') {
+                if (STATE.useWebcam) {
+                    if (!poseData.handDetected) {
+                        setCaptureBadge('AGUARDANDO MÃO', 'bg-slate-900/90 text-slate-400');
+                    } else if (poseData.handClosed) {
+                        setCaptureBadge('SEGURANDO A BOLA', 'bg-amber-500/30 text-amber-300 border border-amber-500/50');
+                    } else {
+                        setCaptureBadge('MÃO ABERTA (Feche p/ pegar)', 'bg-slate-900/90 text-sky-300');
+                    }
+                } else {
+                    if (mouseData.isDown) {
+                        setCaptureBadge('SEGURANDO A BOLA', 'bg-amber-500/30 text-amber-300 border border-amber-500/50');
+                    } else {
+                        setCaptureBadge('CLIQUE E SEGURE', 'bg-slate-900/90 text-sky-300');
+                    }
+                }
+            }
+
+            if (STATE.mode === 'DEFENSE_READY' || STATE.mode === 'DEFENSE_BALL_FLYING') {
+                if (!STATE.useWebcam) {
+                    setCaptureBadge('MOUSE ATIVO', 'bg-sky-900/90 text-sky-300');
+                } else if (isFullBodyTracked()) {
+                    setCaptureBadge('CORPO TODO RASTREADO', 'bg-emerald-900/90 text-emerald-300');
+                } else {
+                    setCaptureBadge('MOSTRE-SE DA CABEÇA AOS PÉS', 'bg-amber-900/90 text-amber-300');
+                }
+            }
+
+            // Atualiza Goleiro IA no modo Ataque
+            if (STATE.mode === 'ATTACK_READY' || STATE.mode === 'ATTACK_BALL_FLYING') {
+                aiGoalkeeper.x += aiGoalkeeper.dir * aiGoalkeeper.speed * dt;
+                if (aiGoalkeeper.x > 0.66) { aiGoalkeeper.x = 0.66; aiGoalkeeper.dir = -1; }
+                if (aiGoalkeeper.x < 0.34) { aiGoalkeeper.x = 0.34; aiGoalkeeper.dir = 1; }
+            }
+
+            // Atualiza Bola no Ataque
+            if (STATE.mode === 'ATTACK_BALL_FLYING' && ball.active) {
+                ball.progress += dt / ball.duration;
+                ball.x = ball.startX + (ball.targetX - ball.startX) * ball.progress;
+                ball.y = ball.startY + (ball.targetY - ball.startY) * ball.progress;
+
+                if (ball.progress >= 1) {
+                    ball.active = false;
+                    STATE.shots++;
+                    // Verifica colisão com o goleiro IA
+                    const distToGK = Math.hypot(ball.targetX - aiGoalkeeper.x, ball.targetY - aiGoalkeeper.y);
+                    const insideGoal = ball.targetX >= 0.26 && ball.targetX <= 0.74 && ball.targetY >= 0.30 && ball.targetY <= 0.62;
+
+                    if (!insideGoal) {
+                        STATE.roundsPlayed++;
+                        addMatchPoints(false);
+                        ball.impact = { x: ball.targetX, y: ball.targetY, type: 'miss', timer: 0 };
+                        updateScoreboard();
+                        showTurnResult('PARA FORA!', `${getPlayCounterText()} • Errou o alvo`, 'text-amber-400');
+                    } else if (distToGK < 0.068) {
+                        STATE.roundsPlayed++;
+                        addMatchPoints(false);
+                        ball.impact = { x: ball.targetX, y: ball.targetY, type: 'save', timer: 0 };
+                        updateScoreboard();
+                        showTurnResult('DEFENDEU!', `${getPlayCounterText()} • Goleiro pegou`, 'text-rose-500');
+                    } else {
+                        STATE.roundsPlayed++;
+                        STATE.goals++;
+                        const gained = addMatchPoints(true);
+                        ball.impact = { x: ball.targetX, y: ball.targetY, type: 'goal', timer: 0 };
+                        updateScoreboard();
+                        showTurnResult('GOL!', `${getPlayCounterText()} • +${gained} pts`, 'text-emerald-400');
+                    }
+                }
+            }
+
+            // Atualiza Atacante IA no modo Defesa (velocidade conforme dificuldade)
+            if (STATE.mode === 'DEFENSE_READY') {
+                const windupTime = DIFFICULTY_CONFIG[STATE.difficulty].windupTime * getSpeedFactor();
+                aiAttacker.windupProgress += dt / windupTime;
+                if (aiAttacker.windupProgress >= 1) {
+                    triggerAIShot();
+                }
+            }
+
+            // Atualiza Bola na Defesa
+            if (STATE.mode === 'DEFENSE_BALL_FLYING' && ball.active) {
+                ball.progress += dt / ball.duration;
+                ball.x = ball.startX + (ball.targetX - ball.startX) * ball.progress;
+                ball.y = ball.startY + (ball.targetY - ball.startY) * ball.progress;
+
+                if (ball.progress >= 1) {
+                    ball.active = false;
+                    STATE.roundsPlayed++;
+                    const saved = getPlayerDefenseZones().some(zone =>
+                        distanceToSegment(ball.targetX, ball.targetY, zone.start, zone.end) <= zone.radius
+                    );
+
+                    if (saved) {
+                        STATE.saves++;
+                        const gained = addMatchPoints(true);
+                        ball.impact = { x: ball.targetX, y: ball.targetY, type: 'save', timer: 0 };
+                        updateScoreboard();
+                        showTurnResult('DEFENDEU!', `${getPlayCounterText()} • +${gained} pts`, 'text-sky-400');
+                    } else {
+                        STATE.aiGoals++;
+                        addMatchPoints(false);
+                        if (STATE.competitionType === 'survival') STATE.lives--;
+                        ball.impact = { x: ball.targetX, y: ball.targetY, type: 'goal', timer: 0 };
+                        updateScoreboard();
+                        const sub = STATE.competitionType === 'survival'
+                            ? (STATE.lives > 0 ? `Restam ${STATE.lives} vida(s)` : 'Sem vidas!')
+                            : `${getPlayCounterText()} • Passou por você`;
+                        showTurnResult('GOL DA IA!', sub, 'text-rose-500');
+                    }
+                }
+            }
+
+            // Timer para trocar de turno após resultado
+            if (STATE.mode === 'TURN_RESULT') {
+                STATE.stateTimer -= dt;
+                if (STATE.stateTimer <= 0) {
+                    feedbackOverlay.classList.add('hidden');
+                    if ((STATE.competitionType === 'survival' && STATE.lives <= 0) ||
+                        (STATE.competitionType === 'rounds' && STATE.roundsPlayed >= STATE.maxRounds)) {
+                        finishMatch();
+                        return;
+                    }
+                    updateScoreboard();
+                    if (STATE.nextTurn === 'DEFENSE') startDefenseTurn();
+                    else startAttackTurn();
+                }
+            }
+        }
+
+        function getPlayerDefenseZones() {
+            if (STATE.useWebcam && poseData.detected) {
+                const joints = poseData.joints;
+                const zones = [];
+                const shoulders = midpoint(joints.leftShoulder, joints.rightShoulder);
+                const hips = midpoint(joints.leftHip, joints.rightHip);
+
+                addDefensePoint(zones, joints.nose, 0.036, 'Cabeça');
+                addDefenseSegment(zones, joints.leftShoulder, joints.rightShoulder, 0.042, 'Ombros');
+                addDefenseSegment(zones, shoulders, hips, 0.052, 'Tronco');
+                addDefensePoint(zones, hips, 0.050, 'Tronco');
+
+                addDefenseSegment(zones, joints.leftShoulder, joints.leftElbow, 0.032, 'Braço');
+                addDefenseSegment(zones, joints.leftElbow, joints.leftWrist, 0.030, 'Antebraço');
+                addDefensePoint(zones, joints.leftWrist, 0.046, 'Mão');
+                addDefenseSegment(zones, joints.rightShoulder, joints.rightElbow, 0.032, 'Braço');
+                addDefenseSegment(zones, joints.rightElbow, joints.rightWrist, 0.030, 'Antebraço');
+                addDefensePoint(zones, joints.rightWrist, 0.046, 'Mão');
+
+                addDefenseSegment(zones, joints.leftHip, joints.leftKnee, 0.038, 'Perna');
+                addDefenseSegment(zones, joints.leftKnee, joints.leftAnkle, 0.032, 'Perna');
+                addDefensePoint(zones, joints.leftKnee, 0.038, 'Joelho');
+                addDefenseSegment(zones, joints.leftAnkle, joints.leftHeel, 0.034, 'Pé');
+                addDefenseSegment(zones, joints.leftHeel, joints.leftFoot, 0.038, 'Pé');
+                addDefensePoint(zones, joints.leftFoot, 0.042, 'Pé');
+
+                addDefenseSegment(zones, joints.rightHip, joints.rightKnee, 0.038, 'Perna');
+                addDefenseSegment(zones, joints.rightKnee, joints.rightAnkle, 0.032, 'Perna');
+                addDefensePoint(zones, joints.rightKnee, 0.038, 'Joelho');
+                addDefenseSegment(zones, joints.rightAnkle, joints.rightHeel, 0.034, 'Pé');
+                addDefenseSegment(zones, joints.rightHeel, joints.rightFoot, 0.038, 'Pé');
+                addDefensePoint(zones, joints.rightFoot, 0.042, 'Pé');
+                return zones;
+            }
+
+            const cursor = { x: mouseData.x, y: mouseData.y };
+            return [{ start: cursor, end: cursor, radius: 0.075, label: 'Goleiro' }];
+        }
+
+        function isFullBodyTracked() {
+            const requiredJoints = [
+                'nose',
+                'leftShoulder', 'rightShoulder',
+                'leftElbow', 'rightElbow',
+                'leftWrist', 'rightWrist',
+                'leftHip', 'rightHip',
+                'leftKnee', 'rightKnee',
+                'leftAnkle', 'rightAnkle',
+                'leftFoot', 'rightFoot'
+            ];
+            return poseData.detected && requiredJoints.every(name => {
+                const joint = poseData.joints[name];
+                return joint && joint.visible;
+            });
+        }
+
+        function midpoint(a, b) {
+            if (!a || !a.visible || !b || !b.visible) return null;
+            return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, visible: true };
+        }
+
+        function addDefensePoint(zones, point, radius, label) {
+            if (!point || !point.visible) return;
+            zones.push({ start: point, end: point, radius, label });
+        }
+
+        function addDefenseSegment(zones, start, end, radius, label) {
+            if (!start || !start.visible || !end || !end.visible) return;
+            zones.push({ start, end, radius, label });
+        }
+
+        function distanceToSegment(x, y, start, end) {
+            const dx = end.x - start.x;
+            const dy = end.y - start.y;
+            const lengthSquared = dx * dx + dy * dy;
+            const t = lengthSquared
+                ? Math.max(0, Math.min(1, ((x - start.x) * dx + (y - start.y) * dy) / lengthSquared))
+                : 0;
+            return Math.hypot(x - (start.x + t * dx), y - (start.y + t * dy));
+        }
+
+        // =====================================================================
+        // 5. RENDERIZAÇÃO (VISÃO DO ATACANTE VS VISÃO DO GOLEIRO)
+        // =====================================================================
+        function draw() {
+            const w = canvas.width;
+            const h = canvas.height;
+            ctx.clearRect(0, 0, w, h);
+
+            if (STATE.currentView === 'ATTACK') {
+                drawAttackView(w, h);
+            } else {
+                drawDefenseView(w, h);
+            }
+        }
+
+        function drawAttackView(w, h) {
+            // Fundo: Quadra em perspectiva olhando para o gol
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, h * 0.45);
+            skyGrad.addColorStop(0, '#0f172a');
+            skyGrad.addColorStop(1, '#1e293b');
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, w, h * 0.45);
+
+            // Piso da quadra
+            ctx.fillStyle = '#1d4ed8'; // Azul quadra de handebol
+            ctx.fillRect(0, h * 0.45, w, h * 0.55);
+
+            // Área do goleiro (Semicírculo em perspectiva)
+            ctx.beginPath();
+            ctx.ellipse(w * 0.5, h * 0.62, w * 0.32, h * 0.14, 0, Math.PI, 0, true);
+            ctx.fillStyle = '#0284c7';
+            ctx.fill();
+            ctx.lineWidth = 4;
+            ctx.strokeStyle = '#ffffff';
+            ctx.stroke();
+
+            // Linha dos 9 metros (embaixo)
+            ctx.beginPath();
+            ctx.setLineDash([14, 10]);
+            ctx.moveTo(w * 0.05, h * 0.88);
+            ctx.quadraticCurveTo(w * 0.5, h * 0.78, w * 0.95, h * 0.88);
+            ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Marca dos 7 metros (tiro livre de 7m)
+            if (STATE.gameMode === '7m') {
+                ctx.beginPath();
+                ctx.moveTo(w * 0.44, h * 0.75);
+                ctx.lineTo(w * 0.56, h * 0.75);
+                ctx.strokeStyle = '#fbbf24';
+                ctx.lineWidth = 5;
+                ctx.stroke();
+            }
+
+            // Traves do Gol (0.26 a 0.74 em X, 0.30 a 0.62 em Y)
+            const gx1 = w * 0.26, gx2 = w * 0.74;
+            const gy1 = h * 0.30, gy2 = h * 0.62;
+
+            // Rede do gol
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+            ctx.fillRect(gx1, gy1, gx2 - gx1, gy2 - gy1);
+
+            // Postes listrados
+            drawStripedGoalFrame(gx1, gy1, gx2 - gx1, gy2 - gy1);
+
+            // Goleiro IA (Boneco geométrico proporcional ao gol)
+            const gkX = w * aiGoalkeeper.x;
+            const gkY = h * aiGoalkeeper.y;
+            drawStickFigure(gkX, gkY, h * 0.11, '#f43f5e', true);
+
+            // Bola e Trajetória
+            const hx = STATE.useWebcam ? poseData.handCenter.x : mouseData.x;
+            const hy = STATE.useWebcam ? poseData.handCenter.y : mouseData.y;
+            const handVisible = (STATE.useWebcam && poseData.handDetected) || !STATE.useWebcam;
+
+            if (ball.active) {
+                drawBallTrail(w * ball.startX, h * ball.startY, w * ball.x, h * ball.y, '#fbbf24');
+                const radius = Math.max(10, 28 * (1 - ball.progress * 0.55));
+                drawHandball(w * ball.x, h * ball.y, radius);
+                if (handVisible) {
+                    drawPlayerHand(w * hx, h * hy, false, 1.0);
+                }
+            } else if (ball.impact) {
+                const impactColor = ball.impact.type === 'goal'
+                    ? '#34d399'
+                    : ball.impact.type === 'save'
+                        ? '#f43f5e'
+                        : '#fbbf24';
+                drawHandball(w * ball.impact.x, h * ball.impact.y, 14);
+                drawImpactRing(w * ball.impact.x, h * ball.impact.y, 18, impactColor, ball.impact.timer);
+            } else if (STATE.mode === 'ATTACK_READY') {
+                const isHolding = STATE.useWebcam
+                    ? (poseData.handDetected && poseData.handClosed)
+                    : mouseData.isDown;
+                const history = STATE.useWebcam ? poseData.handHistory : mouseData.history;
+
+                if (isHolding) {
+                    const vec = calculateTrajectoryVector(history);
+                    const target = getShotTarget(hx, hy, vec.vx, vec.vy);
+
+                    // Linha curva simulando a trajetória completa até o gol
+                    const ctrlX = (w * hx + w * target.x) * 0.5;
+                    const ctrlY = Math.min(h * hy, h * target.y) - h * 0.08;
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.setLineDash([10, 8]);
+                    ctx.moveTo(w * hx, h * hy);
+                    ctx.quadraticCurveTo(ctrlX, ctrlY, w * target.x, h * target.y);
+                    ctx.strokeStyle = 'rgba(251, 191, 36, 0.85)';
+                    ctx.lineWidth = 4;
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                    ctx.restore();
+
+                    // Mira no gol indicando onde a bola vai entrar
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.arc(w * target.x, h * target.y, 20, 0, Math.PI * 2);
+                    ctx.fillStyle = 'rgba(253, 224, 71, 0.16)';
+                    ctx.fill();
+                    ctx.strokeStyle = '#fde047';
+                    ctx.lineWidth = 3;
+                    ctx.stroke();
+                    ctx.beginPath();
+                    ctx.moveTo(w * target.x - 26, h * target.y);
+                    ctx.lineTo(w * target.x + 26, h * target.y);
+                    ctx.moveTo(w * target.x, h * target.y - 26);
+                    ctx.lineTo(w * target.x, h * target.y + 26);
+                    ctx.stroke();
+                    ctx.restore();
+
+                    // Mãozinha fechada segurando a bola
+                    drawHandball(w * hx, h * hy, 28);
+                    drawPlayerHand(w * hx, h * hy, true, 1.0);
+                } else {
+                    // Bola parada na marca de 7m (ou 9m no modo Arremesso) aguardando o jogador fechar a mão
+                    const ballRestY = STATE.gameMode === '7m' ? h * 0.76 : h * 0.86;
+                    drawHandball(w * 0.5, ballRestY, 26);
+
+                    // Mãozinha aberta acompanhando o movimento do jogador
+                    if (handVisible) {
+                        drawPlayerHand(w * hx, h * hy, false, 1.0);
+                    }
+                }
+            }
+        }
+
+        function drawPlayerHand(x, y, isClosed, scale = 1) {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.scale(scale, scale);
+
+            // Pulso / antebraço sutil para dar direção
+            ctx.fillStyle = '#0ea5e9';
+            ctx.strokeStyle = '#bae6fd';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.roundRect(-14, 18, 28, 26, 8);
+            ctx.fill();
+            ctx.stroke();
+
+            if (isClosed) {
+                // Mão fechada envolvendo a bola (dedos curvados na frente)
+                ctx.fillStyle = '#fde68a';
+                ctx.strokeStyle = '#92400e';
+                ctx.lineWidth = 2.5;
+
+                // Polegar lateral segurando
+                ctx.beginPath();
+                ctx.ellipse(-24, 4, 9, 14, -0.45, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                // 4 dedos curvados sobre a bola
+                const fingerOffsets = [-16, -5, 6, 17];
+                for (const fx of fingerOffsets) {
+                    ctx.beginPath();
+                    ctx.roundRect(fx - 5, -8, 10, 20, 5);
+                    ctx.fill();
+                    ctx.stroke();
+                }
+
+                // Base da palma
+                ctx.beginPath();
+                ctx.ellipse(0, 15, 22, 11, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+            } else {
+                // Mão aberta pronta para pegar ou logo após soltar a bola
+                ctx.fillStyle = '#fde68a';
+                ctx.strokeStyle = '#92400e';
+                ctx.lineWidth = 2.5;
+
+                // Palma
+                ctx.beginPath();
+                ctx.ellipse(0, 6, 20, 18, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                // Polegar
+                ctx.beginPath();
+                ctx.save();
+                ctx.translate(-21, 2);
+                ctx.rotate(-0.6);
+                ctx.roundRect(-5, -16, 10, 22, 5);
+                ctx.fill();
+                ctx.stroke();
+                ctx.restore();
+
+                // 4 dedos abertos
+                const fingers = [
+                    { x: -13, h: 24, angle: -0.18 },
+                    { x: -4, h: 28, angle: -0.05 },
+                    { x: 5, h: 26, angle: 0.06 },
+                    { x: 14, h: 21, angle: 0.18 }
+                ];
+                for (const f of fingers) {
+                    ctx.save();
+                    ctx.translate(f.x, -8);
+                    ctx.rotate(f.angle);
+                    ctx.beginPath();
+                    ctx.roundRect(-4.5, -f.h, 9, f.h, 4.5);
+                    ctx.fill();
+                    ctx.stroke();
+                    ctx.restore();
+                }
+            }
+
+            ctx.restore();
+        }
+
+        function drawDefenseView(w, h) {
+            // Fundo: Visão de dentro do gol olhando para a quadra
+            const bgGrad = ctx.createLinearGradient(0, 0, 0, h * 0.5);
+            bgGrad.addColorStop(0, '#0f172a');
+            bgGrad.addColorStop(1, '#1e293b');
+            ctx.fillStyle = bgGrad;
+            ctx.fillRect(0, 0, w, h * 0.5);
+
+            // Piso da quadra
+            ctx.fillStyle = '#1d4ed8';
+            ctx.fillRect(0, h * 0.5, w, h * 0.5);
+
+            // Área do goleiro (6m) em perspectiva (abaixo da linha de gol)
+            ctx.beginPath();
+            ctx.ellipse(w * 0.5, h * 0.78, w * 0.42, h * 0.20, 0, Math.PI, 0, false);
+            ctx.fillStyle = 'rgba(2, 132, 199, 0.45)';
+            ctx.fill();
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+            ctx.stroke();
+
+            // Linha dos 9 metros ao fundo
+            ctx.beginPath();
+            ctx.setLineDash([10, 8]);
+            ctx.moveTo(w * 0.15, h * 0.55);
+            ctx.lineTo(w * 0.85, h * 0.55);
+            ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Marca dos 7 metros
+            ctx.beginPath();
+            ctx.moveTo(w * 0.44, h * 0.59);
+            ctx.lineTo(w * 0.56, h * 0.59);
+            ctx.strokeStyle = '#fbbf24';
+            ctx.lineWidth = 4;
+            ctx.stroke();
+
+            // Atacante IA na linha dos 9m / 7m
+            const attX = w * aiAttacker.x;
+            const attY = h * aiAttacker.y;
+            const scale = h * 0.10;
+            drawStickFigure(attX, attY, scale, '#f59e0b', false, aiAttacker.windupProgress);
+
+            // Flash na rede quando há GOL DA IA ou DEFESA (gol posicionado deixando topo e base livres)
+            const gx = w * 0.14;
+            const gy = h * 0.14;
+            const gw = w * 0.72;
+            const gh = h * 0.64;
+
+            if (ball.impact) {
+                const alpha = Math.max(0, 0.28 - ball.impact.timer * 0.16);
+                ctx.fillStyle = ball.impact.type === 'goal'
+                    ? `rgba(244, 63, 94, ${alpha})`
+                    : `rgba(56, 189, 248, ${alpha})`;
+                ctx.fillRect(gx, gy, gw, gh);
+            }
+
+            // Linha do gol no chão
+            ctx.beginPath();
+            ctx.moveTo(gx, gy + gh);
+            ctx.lineTo(gx + gw, gy + gh);
+            ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+            ctx.lineWidth = 5;
+            ctx.stroke();
+
+            // Traves listradas do Gol (visão interna)
+            drawStripedGoalFrame(gx, gy, gw, gh);
+
+            drawDefenseZones(w, h);
+            drawPlayerGoalkeeper(w, h);
+
+            // Bola vindo em direção ao goleiro + guia de profundidade/tempo
+            if (ball.active) {
+                const tx = w * ball.targetX;
+                const ty = h * ball.targetY;
+                const bx = w * ball.x;
+                const by = h * ball.y;
+
+                // Sombra no chão para leitura de altura/trajetória
+                const floorY = h * (0.60 + ball.progress * 0.30);
+                ctx.save();
+                ctx.beginPath();
+                ctx.ellipse(bx, Math.max(by + 16, floorY), 12 + ball.progress * 18, 5 + ball.progress * 6, 0, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.45)';
+                ctx.fill();
+                ctx.restore();
+
+                // Rastro da bola
+                drawBallTrail(w * ball.startX, h * ball.startY, bx, by, '#fbbf24');
+
+                // Anel de chegada no plano do gol (fecha até o tamanho da bola)
+                const ringRadius = 44 + (1 - ball.progress) * 55;
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(tx, ty, ringRadius, 0, Math.PI * 2);
+                ctx.setLineDash([8, 6]);
+                ctx.strokeStyle = ball.progress > 0.65 ? 'rgba(251, 191, 36, 0.9)' : 'rgba(255, 255, 255, 0.45)';
+                ctx.lineWidth = ball.progress > 0.65 ? 3 : 2;
+                ctx.stroke();
+                ctx.restore();
+
+                const radius = 10 + ball.progress * 34;
+                drawHandball(bx, by, radius);
+            } else if (ball.impact) {
+                // Mantém a bola e o ponto de impacto visíveis no resultado!
+                const ix = w * ball.impact.x;
+                const iy = h * ball.impact.y;
+                const isSave = ball.impact.type === 'save';
+                const bounceOffset = isSave ? Math.min(24, ball.impact.timer * 70) : 0;
+                const impactColor = isSave ? '#38bdf8' : '#f43f5e';
+
+                drawHandball(ix, iy + bounceOffset * 0.4, isSave ? 36 : 42);
+                drawImpactRing(ix, iy, 44, impactColor, ball.impact.timer);
+            }
+        }
+
+        function drawStripedGoalFrame(x, y, w, h) {
+            const postWidth = 14;
+            const stripe = 28;
+            ctx.save();
+            ctx.lineWidth = postWidth;
+            ctx.lineCap = 'square';
+
+            // Base branca
+            ctx.strokeStyle = '#f8fafc';
+            ctx.beginPath();
+            ctx.moveTo(x, y + h);
+            ctx.lineTo(x, y);
+            ctx.lineTo(x + w, y);
+            ctx.lineTo(x + w, y + h);
+            ctx.stroke();
+
+            // Listras vermelhas (padrão handebol)
+            ctx.strokeStyle = '#e11d48';
+            ctx.setLineDash([stripe, stripe]);
+            ctx.beginPath();
+            ctx.moveTo(x, y + h);
+            ctx.lineTo(x, y);
+            ctx.lineTo(x + w, y);
+            ctx.lineTo(x + w, y + h);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function drawBallTrail(x1, y1, x2, y2, color) {
+            ctx.save();
+            const grad = ctx.createLinearGradient(x1, y1, x2, y2);
+            grad.addColorStop(0, 'rgba(251, 191, 36, 0)');
+            grad.addColorStop(1, 'rgba(251, 191, 36, 0.55)');
+            ctx.strokeStyle = grad;
+            ctx.lineWidth = 10;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function drawImpactRing(x, y, baseRadius, color, timer) {
+            const progress = Math.min(1, timer / 0.65);
+            const alpha = Math.max(0, 1 - progress);
+            if (alpha <= 0) return;
+
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 6 * (1 - progress * 0.5);
+            ctx.beginPath();
+            ctx.arc(x, y, baseRadius + progress * 55, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function drawDefenseZones(w, h) {
+            const scale = Math.min(w, h);
+            ctx.save();
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.18)';
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.18)';
+            ctx.lineCap = 'round';
+
+            for (const zone of getPlayerDefenseZones()) {
+                const startX = zone.start.x * w;
+                const startY = zone.start.y * h;
+                const endX = zone.end.x * w;
+                const endY = zone.end.y * h;
+                const radius = zone.radius * scale;
+
+                if (startX === endX && startY === endY) {
+                    ctx.beginPath();
+                    ctx.arc(startX, startY, radius, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    ctx.beginPath();
+                    ctx.moveTo(startX, startY);
+                    ctx.lineTo(endX, endY);
+                    ctx.lineWidth = radius * 2;
+                    ctx.stroke();
+                }
+            }
+
+            ctx.restore();
+        }
+
+        function drawPlayerGoalkeeper(w, h) {
+            if (!STATE.useWebcam || !poseData.detected) {
+                drawStickFigure(
+                    mouseData.x * w,
+                    mouseData.y * h,
+                    Math.min(w, h) * 0.11,
+                    '#38bdf8',
+                    true
+                );
+                return;
+            }
+
+            const joints = poseData.joints;
+            const shoulders = midpoint(joints.leftShoulder, joints.rightShoulder);
+            const hips = midpoint(joints.leftHip, joints.rightHip);
+            const scale = Math.min(w, h);
+            ctx.save();
+            ctx.shadowColor = '#38bdf8';
+            ctx.shadowBlur = 10;
+
+            drawTrackedSegment(joints.leftShoulder, joints.rightShoulder, w, h, scale * 0.024);
+            drawTrackedSegment(shoulders, hips, w, h, scale * 0.048);
+            drawTrackedSegment(joints.leftHip, joints.rightHip, w, h, scale * 0.030);
+
+            drawTrackedSegment(joints.leftShoulder, joints.leftElbow, w, h, scale * 0.020);
+            drawTrackedSegment(joints.leftElbow, joints.leftWrist, w, h, scale * 0.017);
+            drawTrackedSegment(joints.rightShoulder, joints.rightElbow, w, h, scale * 0.020);
+            drawTrackedSegment(joints.rightElbow, joints.rightWrist, w, h, scale * 0.017);
+
+            drawTrackedSegment(joints.leftHip, joints.leftKnee, w, h, scale * 0.026);
+            drawTrackedSegment(joints.leftKnee, joints.leftAnkle, w, h, scale * 0.022);
+            drawTrackedSegment(joints.leftAnkle, joints.leftHeel, w, h, scale * 0.019);
+            drawTrackedSegment(joints.leftHeel, joints.leftFoot, w, h, scale * 0.022);
+            drawTrackedSegment(joints.rightHip, joints.rightKnee, w, h, scale * 0.026);
+            drawTrackedSegment(joints.rightKnee, joints.rightAnkle, w, h, scale * 0.022);
+            drawTrackedSegment(joints.rightAnkle, joints.rightHeel, w, h, scale * 0.019);
+            drawTrackedSegment(joints.rightHeel, joints.rightFoot, w, h, scale * 0.022);
+
+            const head = joints.nose;
+            if (head && head.visible) {
+                const headX = head.x * w;
+                const headY = head.y * h - scale * 0.024;
+                ctx.beginPath();
+                ctx.arc(headX, headY, scale * 0.025, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(56, 189, 248, 0.75)';
+                ctx.fill();
+                ctx.lineWidth = Math.max(3, scale * 0.008);
+                ctx.strokeStyle = '#bae6fd';
+                ctx.stroke();
+            }
+
+            for (const name of Object.keys(POSE_JOINTS)) {
+                const joint = joints[name];
+                if (!joint || !joint.visible || name === 'nose') continue;
+                ctx.beginPath();
+                ctx.arc(joint.x * w, joint.y * h, Math.max(4, scale * 0.009), 0, Math.PI * 2);
+                ctx.fillStyle = '#bae6fd';
+                ctx.fill();
+            }
+
+            ctx.restore();
+        }
+
+        function drawTrackedSegment(start, end, w, h, width) {
+            if (!start || !start.visible || !end || !end.visible) return;
+
+            ctx.beginPath();
+            ctx.moveTo(start.x * w, start.y * h);
+            ctx.lineTo(end.x * w, end.y * h);
+            ctx.lineCap = 'round';
+            ctx.lineWidth = width;
+            ctx.strokeStyle = 'rgba(2, 132, 199, 0.95)';
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(start.x * w, start.y * h);
+            ctx.lineTo(end.x * w, end.y * h);
+            ctx.lineWidth = Math.max(3, width * 0.34);
+            ctx.strokeStyle = 'rgba(186, 230, 253, 0.95)';
+            ctx.stroke();
+        }
+
+        function drawStickFigure(x, y, size, color, isGoalkeeper, windup = 0) {
+            ctx.save();
+            ctx.strokeStyle = color;
+            ctx.fillStyle = color;
+            ctx.lineWidth = Math.max(4, size * 0.08);
+            ctx.lineCap = 'round';
+
+            // Cabeça
+            ctx.beginPath();
+            ctx.arc(x, y - size * 0.7, size * 0.18, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Tronco
+            ctx.beginPath();
+            ctx.moveTo(x, y - size * 0.52);
+            ctx.lineTo(x, y + size * 0.1);
+            ctx.stroke();
+
+            // Braços
+            ctx.beginPath();
+            if (isGoalkeeper) {
+                ctx.moveTo(x - size * 0.45, y - size * 0.55);
+                ctx.lineTo(x, y - size * 0.35);
+                ctx.lineTo(x + size * 0.45, y - size * 0.55);
+            } else {
+                const armAngle = -0.3 - windup * 1.1;
+                ctx.moveTo(x - size * 0.3, y - size * 0.2);
+                ctx.lineTo(x, y - size * 0.35);
+                ctx.lineTo(x + Math.cos(armAngle) * size * 0.4, y - size * 0.35 + Math.sin(armAngle) * size * 0.4);
+            }
+            ctx.stroke();
+
+            // Pernas
+            ctx.beginPath();
+            ctx.moveTo(x - size * 0.25, y + size * 0.55);
+            ctx.lineTo(x, y + size * 0.1);
+            ctx.lineTo(x + size * 0.25, y + size * 0.55);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function drawHandball(x, y, radius) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(x, y, radius, 0, Math.PI * 2);
+            const grad = ctx.createRadialGradient(x - radius * 0.3, y - radius * 0.3, radius * 0.1, x, y, radius);
+            grad.addColorStop(0, '#fde047');
+            grad.addColorStop(0.6, '#f59e0b');
+            grad.addColorStop(1, '#b45309');
+            ctx.fillStyle = grad;
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#78350f';
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function gameLoop(now) {
+            const dt = Math.min(0.05, (now - STATE.lastTime) / 1000);
+            STATE.lastTime = now;
+
+            update(dt);
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Inicialização
+        updateScoreboard();
+        openStartMenu();
+        initWebcamAndPose();
+        requestAnimationFrame(gameLoop);
+    </script>
+</body>
+</html>
