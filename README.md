@@ -36,7 +36,7 @@ Todos os 4 jogos são **independentes** (podem ser abertos direto pelo arquivo) 
 
 ## 📁 Estrutura do Projeto
 
-### `versao_atual/` (Pronta para subir no site)
+### `handebol/` (Pronta para subir no site)
 Contém apenas os **8 arquivos de produção**:
 - `index.html` — Capa de entrada dos 4 jogos
 - `goleiro_paredao.html`
@@ -53,10 +53,10 @@ Contém apenas os **8 arquivos de produção**:
 ## 🚀 Como Rodar Localmente e Publicar
 
 - **Webcam:** exige contexto seguro (`https://` ou `http://localhost`). Em `file://`, o jogo funciona com **Mouse**.
-- **Servidor local rápido (Python) na pasta `versao_atual`:**
+- **Servidor local rápido (Python) na pasta `handebol`:**
   ```bash
-  cd versao_atual
+  cd handebol
   python -m http.server 8000
   ```
   Depois acesse `http://localhost:8000`.
-- **Publicar no seu site:** envie diretamente todo o conteúdo da pasta **`versao_atual/`** para a sua hospedagem.
+- **Publicar no seu site:** envie diretamente a pasta **`handebol/`** (ou o conteúdo dela) para a sua hospedagem.
