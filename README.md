@@ -1,4 +1,4 @@
-# 🤾 Handebol Treino de Goleiro IA
+# 🤾 Goleiro Handebol Motion
 
 Conjunto de **4 jogos educativos interativos** para treino de goleiro de handebol usando **webcam** (rastreamento corporal em tempo real no navegador) ou **mouse** para testes.
 
