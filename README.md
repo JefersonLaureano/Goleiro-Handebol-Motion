@@ -36,7 +36,8 @@ Todos os 4 jogos são **independentes** (podem ser abertos direto pelo arquivo) 
 
 ## 📁 Estrutura do Projeto
 
-### Arquivos de Produção (para subir no site)
+### `versao_atual/` (Pronta para subir no site)
+Contém apenas os **8 arquivos de produção**:
 - `index.html` — Capa de entrada dos 4 jogos
 - `goleiro_paredao.html`
 - `goleiro_movimentacao.html`
@@ -46,15 +47,16 @@ Todos os 4 jogos são **independentes** (podem ser abertos direto pelo arquivo) 
 - `ranking_system.js`
 - `sound_system.js`
 
-### Backups Históricos (mantidos apenas no repositório)
+### `versao_antiga/` (Backups históricos)
 - `* - antigo.html` — Versões anteriores preservadas para referência.
 
 ## 🚀 Como Rodar Localmente e Publicar
 
 - **Webcam:** exige contexto seguro (`https://` ou `http://localhost`). Em `file://`, o jogo funciona com **Mouse**.
-- **Servidor local rápido (Python):**
+- **Servidor local rápido (Python) na pasta `versao_atual`:**
   ```bash
+  cd versao_atual
   python -m http.server 8000
   ```
   Depois acesse `http://localhost:8000`.
-- **Gerar pasta limpa para o site:** dê um duplo clique em `gerar_versao_site.bat`. Ele cria a pasta `dist_site/` contendo **apenas os 8 arquivos de produção** prontos para enviar à sua hospedagem.
+- **Publicar no seu site:** envie diretamente todo o conteúdo da pasta **`versao_atual/`** para a sua hospedagem.
